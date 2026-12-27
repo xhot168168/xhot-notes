@@ -242,7 +242,8 @@ fn luminance(color: Rgba) -> f32 {
     0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
 }
 
-fn contrast(a: Rgba, b: Rgba) -> f32 {
+/// 两种不透明的颜色之间的对比度，从 1 到 21。
+pub fn contrast(a: Rgba, b: Rgba) -> f32 {
     let (a, b) = (luminance(a), luminance(b));
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }

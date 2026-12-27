@@ -8,7 +8,7 @@ use gpui::{
 };
 
 use crate::ripple::ripple;
-use crate::{Appearance, FONT, Theme};
+use crate::{FONT, Theme};
 
 pub fn icon(data: &'static str, side: f32, color: Hsla) -> Svg {
     svg()
@@ -77,6 +77,14 @@ pub fn segment(
     chosen: bool,
     theme: &Theme,
 ) -> Stateful<Div> {
+    let color = if chosen { theme.text } else { theme.secondary };
+    blank_segment(id, chosen, theme)
+        .text_color(color)
+        .child(label.into())
+}
+
+/// 同上，内容由调用方放入。
+pub fn blank_segment(id: impl Into<ElementId>, chosen: bool, theme: &Theme) -> Stateful<Div> {
     // 用淡色底配正文颜色，八种主题色都看得清。
     let tint = theme.accent.opacity(0.24);
     let (fill, hover) = if chosen {
@@ -91,8 +99,6 @@ pub fn segment(
         .flex_none()
         .items_center()
         .bg(fill)
-        .text_color(if chosen { theme.text } else { theme.secondary })
-        .child(label.into())
 }
 
 pub fn segments(theme: &Theme) -> Div {
@@ -107,14 +113,17 @@ pub fn segments(theme: &Theme) -> Div {
         .line_height(px(18.))
 }
 
+/// 开关的胶囊和圆钮各是什么颜色。主题色和灰色压在底色上都看得清，
+/// 所以圆钮一律用底色，八种主题色、深浅两套下都分明。
+fn switch_colors(on: bool, theme: &Theme) -> (Hsla, Hsla) {
+    let pill = if on { theme.accent } else { theme.done };
+    (pill, theme.background)
+}
+
 /// 开关。不能用时变淡，点击由调用方处理。
 pub fn switch(id: &'static str, on: bool, enabled: bool, theme: &Theme) -> Stateful<Div> {
     let (from, to) = if on { (0., 1.) } else { (1., 0.) };
-    // 圆钮总是浅的，压在主题色上才分明。
-    let knob = match theme.appearance {
-        Appearance::Light => theme.background,
-        Appearance::Dark => theme.text,
-    };
+    let (pill, knob) = switch_colors(on, theme);
     div()
         .id(id)
         .w(px(38.))
@@ -122,11 +131,7 @@ pub fn switch(id: &'static str, on: bool, enabled: bool, theme: &Theme) -> State
         .flex_none()
         .relative()
         .rounded_full()
-        .bg(if on {
-            theme.accent
-        } else {
-            theme.text.opacity(0.22)
-        })
+        .bg(pill)
         .when(enabled, |it| it.cursor_pointer())
         .when(!enabled, |it| it.opacity(0.4))
         .child(
@@ -180,5 +185,30 @@ impl Render for Hint {
             .line_height(px(19.))
             .text_color(theme.text)
             .child(self.text.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::contrast;
+    use crate::{Accent, Appearance};
+
+    #[test]
+    fn the_knob_stands_out_in_every_theme() {
+        let mut poor = vec![];
+        for appearance in [Appearance::Light, Appearance::Dark] {
+            for accent in Accent::ALL {
+                for on in [true, false] {
+                    let theme = Theme::new(appearance, accent);
+                    let (pill, knob) = switch_colors(on, &theme);
+                    let ratio = contrast(pill.into(), knob.into());
+                    if ratio < 3. {
+                        poor.push(format!("{appearance:?} {accent:?} {on} {ratio:.2}"));
+                    }
+                }
+            }
+        }
+        assert!(poor.is_empty(), "{poor:#?}");
     }
 }

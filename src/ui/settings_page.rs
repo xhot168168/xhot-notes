@@ -7,7 +7,8 @@ use gpui::{
     Subscription, Svg, Window, div, prelude::*, px, svg,
 };
 use xhot_ui::widgets::{
-    hint, hover_fill, icon_button, pressable, pressable_on, segment, segments, switch, tool,
+    blank_segment, hint, hover_fill, icon_button, pressable, pressable_on, segment, segments,
+    switch,
 };
 use xhot_ui::{Accent, Appearance, Lang, icons};
 
@@ -175,7 +176,7 @@ impl Shell {
                     None,
                     div()
                         .text_color(theme.secondary)
-                        .child(env!("CARGO_PKG_VERSION")),
+                        .child(concat!("v", env!("CARGO_PKG_VERSION"))),
                 ),
             )
     }
@@ -226,21 +227,24 @@ impl Shell {
             Appearance::Dark => Appearance::Light,
         };
         let follows = self.settings().appearance.is_none();
-        div()
-            .flex()
-            .flex_none()
+        segments(theme)
             .items_center()
-            .gap(px(6.))
             .child(
-                segments(theme).child(
-                    segment("follow-system", texts.follow_system, follows, theme)
-                        .on_click(Self::set(cx, |it| it.appearance = None)),
-                ),
-            )
-            .child(
-                tool("appearance", texts.appearance, theme)
+                blank_segment("appearance", !follows, theme)
+                    .aria_label(texts.appearance)
                     .child(self.sun_moon.render(theme.text))
                     .on_click(Self::set(cx, move |it| it.appearance = Some(next))),
+            )
+            .child(
+                div()
+                    .w(px(1.))
+                    .h(px(14.))
+                    .mx(px(2.))
+                    .bg(theme.text.opacity(0.16)),
+            )
+            .child(
+                segment("follow-system", texts.follow_system, follows, theme)
+                    .on_click(Self::set(cx, |it| it.appearance = None)),
             )
     }
 
@@ -394,6 +398,7 @@ impl Shell {
                 div()
                     .flex()
                     .flex_wrap()
+                    .justify_end()
                     .gap(px(8.))
                     .child(button("open-folder", texts.folder_open).on_click(
                         cx.listener(|this, _, window, cx| this.show_notes_dir(window, cx)),

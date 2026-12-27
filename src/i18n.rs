@@ -146,9 +146,9 @@ const ZH: Texts = Texts {
 
     settings: "设置",
     language: "语言",
-    appearance: "浅色 / 深色",
+    appearance: "外观",
     follow_system: "跟随系统",
-    accent: "主题色",
+    accent: "主题",
     summon: "唤起方式",
     on_hover: "悬停",
     on_click: "点击",
@@ -244,9 +244,9 @@ const EN: Texts = Texts {
 
     settings: "Settings",
     language: "Language",
-    appearance: "Light / dark",
+    appearance: "Appearance",
     follow_system: "Match system",
-    accent: "Color",
+    accent: "Theme",
     summon: "Open with",
     on_hover: "Hover",
     on_click: "Click",

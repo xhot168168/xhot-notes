@@ -113,6 +113,11 @@ fn dark(settings: &mut Settings) {
     settings.accent = Accent::Orange;
 }
 
+/// 只记下位置，不真的换过去，用来看多出来的「恢复默认」。
+fn own_folder(settings: &mut Settings) {
+    settings.notes_dir = Some("笔记".into());
+}
+
 const PANEL: Script = &[
     (Set(light), 0., ""),
     (Move(0., 500.), 0.3, ""),
@@ -134,6 +139,8 @@ const PANEL: Script = &[
     (Set(dark), 0.1, "换主题途中"),
     (Look, 0.7, "深色"),
     (Go(Page::Settings), 0.7, "深色设置"),
+    (Set(|s| s.accent = Accent::Ink), 0.4, "墨色深色设置"),
+    (Set(dark), 0.3, ""),
     (Go(Page::AllNotes), 0.7, ""),
     (Type("tomato"), 0.4, "深色搜索"),
     (Keys("escape"), 0.5, ""),
@@ -153,6 +160,8 @@ const SMALL: Script = &[
     (Go(Page::Settings), 0.6, "小号设置"),
     (ScrollBy(-300.), 0.4, "往下滚"),
     (ScrollBy(-900.), 0.4, "滚到底"),
+    (Set(own_folder), 0., ""),
+    (ScrollBy(-900.), 0.4, "自选文件夹"),
     (Go(Page::AllNotes), 0.6, "小号全部笔记"),
     (Go(Page::Notes), 0.5, ""),
     (DeleteBlank, 0.6, "小号删除后"),
@@ -160,6 +169,7 @@ const SMALL: Script = &[
     (Go(Page::Settings), 0.6, "英文设置"),
     (ScrollBy(-300.), 0.4, "英文往下滚"),
     (ScrollBy(-900.), 0.4, "英文滚到底"),
+    (Set(|s| s.notes_dir = None), 0., ""),
     (Go(Page::AllNotes), 0.6, "英文全部笔记"),
     (Go(Page::Notes), 0.5, ""),
     (Writable(false), 0., ""),
