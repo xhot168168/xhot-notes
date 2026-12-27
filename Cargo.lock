@@ -6234,6 +6234,9 @@ name = "xhot-editor"
 version = "0.1.0"
 dependencies = [
  "gpui",
+ "gpui_platform",
+ "icu_segmenter",
+ "jiff",
  "unicode-segmentation",
  "xhot-ui",
 ]
