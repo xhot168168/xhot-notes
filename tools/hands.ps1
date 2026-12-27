@@ -158,6 +158,44 @@ Check '撤销后文件回来了' (Test-Path $note)
 
 Chord 0x1B
 Start-Sleep 1
+Move-To $middle 740
+# 反过来：把资源管理器里的文件拖到刘海上暂存，再拖去另一个文件夹。
+$row = @(316, 608)
+Move-To $row[0] $row[1]
+Press
+Slide $row[0] $row[1] $middle 8 60
+foreach ($i in 0..40) { Move-To ($middle + $i % 2) 8 }
+Slide $middle 8 $middle 200
+Start-Sleep -Milliseconds 500
+Shot '拖着文件到面板上'
+Release
+Start-Sleep 1
+Shot '暂存之后'
+$shelf = "$data/shelf.json"
+Check '拖进来的文件记下了' ((Test-Path $shelf) -and [IO.File]::ReadAllText($shelf) -match '试拖件')
+Move-To $middle 740
+Start-Sleep 1
+$other = Join-Path $env:RUNNER_TEMP 'other'
+New-Item -ItemType Directory -Force $other | Out-Null
+$window.Navigate($other)
+Start-Sleep 2
+Slide $middle 200 $middle 8
+Start-Sleep -Milliseconds 900
+$chip = @(($middle - 180), 346)
+Slide $middle 8 $chip[0] $chip[1]
+Press
+Slide $chip[0] $chip[1] $middle 600
+Start-Sleep -Milliseconds 600
+Shot '从暂存架拖出去'
+Release
+Start-Sleep 2
+Check '暂存的文件拖到了另一个文件夹' (Test-Path "$other/试拖件.md")
+Check '原来那份还在' (Test-Path $got)
+Move-To $middle 740
+Start-Sleep 1
+
+Chord 0x1B
+Start-Sleep 1
 Check '程序一直开着' (-not $app.HasExited)
 # 新程序的托盘图标默认收在「^」里。
 Chord 0x5B, 0x42

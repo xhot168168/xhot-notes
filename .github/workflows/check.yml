@@ -40,6 +40,9 @@ jobs:
         env: { XHOT_NOTES_DEMO: peek }
         run: ./tools/shoot.ps1 target/release/examples/demo.exe shots/peek 3
       - if: runner.os == 'Windows' && !cancelled()
+        env: { XHOT_NOTES_DEMO: shelf }
+        run: ./tools/shoot.ps1 target/release/examples/demo.exe shots/shelf
+      - if: runner.os == 'Windows' && !cancelled()
         run: ./tools/shoot.ps1 target/release/examples/tabs.exe shots/tabs
       # 正式程序开着 10 秒不能自己退出，顺便看托盘图标和占用。
       - if: runner.os == 'Windows' && !cancelled()
