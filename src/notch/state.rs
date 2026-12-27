@@ -21,6 +21,9 @@ const STILL: f32 = 0.5;
 const CHECK: f32 = 1.;
 /// 鼠标探头时变宽多少。
 const PEEK: (f32, f32) = (64., 2.);
+/// 收起后告知一件事时变宽多少、停留几秒。两侧要各放得下三个小字。
+const ANNOUNCE: (f32, f32) = (96., 2.);
+const ANNOUNCE_TIME: f32 = 1.2;
 /// 缩成细边时多高。
 const EDGE: f32 = 4.;
 /// 展开后鼠标出界多远仍算在上面，免得擦边就收。
@@ -46,6 +49,8 @@ pub struct Notch {
     screen: Option<Screen>,
     cover: Cover,
     since_check: f32,
+    /// 还要告知多久，秒。
+    announcing: f32,
 
     clicks: Option<u32>,
     /// 在形状上按下鼠标，还没松开。
@@ -73,6 +78,7 @@ impl Notch {
             screen: None,
             cover: Cover::Clear,
             since_check: CHECK,
+            announcing: 0.,
             clicks: None,
             holding: false,
             cursor: None,
@@ -99,6 +105,25 @@ impl Notch {
     /// 开始编辑了：键盘归面板，移开也不收。
     pub fn is_engaged(&self) -> bool {
         self.trigger.is_engaged()
+    }
+
+    /// 鼠标刚碰到，正探着头。
+    pub fn is_peeking(&self) -> bool {
+        self.trigger.phase() == Phase::Peeking
+    }
+
+    /// 比静止时每侧宽出多少，那里才看得见东西：真刘海中间是一块硬件。
+    pub fn side(&self) -> f32 {
+        ((self.width.value - self.resting_size().0) / 2.).max(0.)
+    }
+
+    /// 收起时短暂变宽，好让界面在两侧说一件事，之后自己缩回。
+    /// 鼠标照样穿过，悬停规则也不变。刘海没有完整露着时什么也不做。
+    pub fn announce(&mut self) {
+        if self.trigger.phase() == Phase::Resting && self.look() == Look::Full {
+            self.announcing = ANNOUNCE_TIME;
+            self.settle(false);
+        }
     }
 
     pub fn screens(&self) -> &[Screen] {
@@ -146,6 +171,7 @@ impl Notch {
         let was_open = self.is_open();
         let mouse = eyes.mouse();
         self.since_check += elapsed;
+        self.announcing = (self.announcing - elapsed).max(0.);
         let due = self.since_check >= CHECK;
         if due {
             self.since_check = 0.;
@@ -303,7 +329,11 @@ impl Notch {
     /// 状态变过之后：形状朝新目标动，窗口该显示就显示，收起了就还键盘。
     fn settle(&mut self, was_open: bool) {
         let rest = self.resting_size();
+        let announcing = self.announcing > 0. && self.look() == Look::Full;
         let (width, height) = match self.trigger.phase() {
+            Phase::Resting | Phase::Peeking if announcing => {
+                (rest.0 + ANNOUNCE.0, rest.1 + ANNOUNCE.1)
+            }
             Phase::Resting => rest,
             Phase::Peeking => (rest.0 + PEEK.0, rest.1 + PEEK.1),
             Phase::Open => self.settings.panel.size(),
@@ -376,7 +406,8 @@ impl Notch {
 
     /// 收着的时候跟着鼠标换屏幕，或去固定的那块。换了返回 `true`。
     fn follow(&mut self, cursor: Option<&Cursor>) -> bool {
-        let settled = self.trigger.phase() == Phase::Resting && !self.is_moving();
+        let resting = self.trigger.phase() == Phase::Resting && self.announcing == 0.;
+        let settled = resting && !self.is_moving();
         if self.screen.is_some() && !settled {
             return false;
         }
@@ -563,6 +594,48 @@ mod tests {
         assert!(test.took(&Order::ReturnKeyboard));
         test.run(1.);
         assert_eq!(test.size(), (185., 32.));
+    }
+
+    #[test]
+    fn announcing_widens_for_a_moment_and_stays_out_of_the_way() {
+        for id in [REAL, PLAIN] {
+            let mut test = Test::new(id, with(|s| s.display = Some(id.into())));
+            let rest = test.size();
+            test.notch.toggle(false, false);
+            test.run(1.);
+            test.notch.dismiss(false);
+            test.notch.announce();
+            test.orders.clear();
+            // 在变宽的那一截上：不挡点击，也不算碰到刘海。
+            test.at(id, rest.0 / 2. + 20., 10.).run(0.9);
+            assert_eq!(test.size().0, rest.0 + ANNOUNCE.0);
+            assert_eq!(test.notch.side(), ANNOUNCE.0 / 2.);
+            assert!(!test.took(&Order::PassThrough(false)));
+            test.run(1.);
+            assert_eq!(test.size(), rest);
+            // 途中碰到刘海照常展开。
+            test.notch.announce();
+            test.at(id, 0., 10.).run(0.6);
+            assert!(test.notch.is_open());
+        }
+    }
+
+    #[test]
+    fn nothing_is_announced_without_a_visible_notch() {
+        let hidden = with(|s| s.drawn_notch = false);
+        for (settings, cover) in [
+            (Settings::default(), Cover::Maximized),
+            (Settings::default(), Cover::Fullscreen),
+            (hidden, Cover::Clear),
+        ] {
+            let mut test = Test::new(PLAIN, settings);
+            test.world.cover = cover;
+            test.run(2.);
+            let rest = test.size();
+            test.notch.announce();
+            test.run(0.5);
+            assert_eq!(test.size(), rest);
+        }
     }
 
     #[test]

@@ -75,18 +75,11 @@ impl Card {
             card.border_dashed()
                 .border_color(theme.secondary.opacity(0.5))
                 .text_color(theme.secondary)
-                .child(empty_label(lang))
+                .child(crate::i18n::texts(lang).no_file)
         } else {
             card.shadow_lg()
                 .child(div().min_w_0().truncate().child(self.name.clone()))
         }
-    }
-}
-
-fn empty_label(lang: Lang) -> &'static str {
-    match lang {
-        Lang::Zh => "空笔记，还没有文件",
-        Lang::En => "Empty note, no file yet",
     }
 }
 

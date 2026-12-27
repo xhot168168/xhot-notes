@@ -1,12 +1,21 @@
-//! 编辑器和笔记库有没有对上。用假的鼠标和临时目录。
+//! 面板里的完整流程。用假的鼠标和临时目录，不碰用户的废纸篓、全局快捷键和登录项。
 
 use std::fs;
 
-use gpui::{TestAppContext, VisualTestContext};
+use gpui::{
+    Entity, Modifiers, Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase,
+    VisualTestContext,
+};
+use xhot_ui::{Accent, Appearance, Theme};
 
+use super::tabs::TabEvent;
+use super::writing::{POLL, SAVE_DELAY};
+#[cfg(unix)]
+use super::writing::{SAVE_RETRY, Saved};
 use super::*;
-use crate::notch::Mouse;
 use crate::notch::cover::Cover;
+use crate::notch::{Mouse, Screen};
+use crate::notes::NoteId;
 
 struct Nobody;
 
@@ -16,7 +25,13 @@ impl Eyes for Nobody {
     }
 
     fn screens(&mut self) -> Vec<Screen> {
-        Vec::new()
+        vec![Screen {
+            id: "屏".into(),
+            name: "屏".into(),
+            size: (1440., 900.),
+            notch: None,
+            primary: true,
+        }]
     }
 
     fn cover(&mut self, _: &Screen) -> Cover {
@@ -37,6 +52,15 @@ impl Drop for Bench {
 
 impl Bench {
     fn new<'a>(name: &str, cx: &'a mut TestAppContext) -> (Self, &'a mut VisualTestContext) {
+        Self::with(name, |_, _| {}, cx)
+    }
+
+    /// `prepare` 在打开之前改设置、放文件。
+    fn with<'a>(
+        name: &str,
+        prepare: impl FnOnce(&std::path::Path, &mut Settings),
+        cx: &'a mut TestAppContext,
+    ) -> (Self, &'a mut VisualTestContext) {
         let root =
             std::env::temp_dir().join(format!("xhot-notes-ui-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
@@ -45,15 +69,74 @@ impl Bench {
             state: root.clone(),
         };
         // 不注册全局快捷键，免得测试时占用真的。
-        let settings = Settings {
+        let mut settings = Settings {
             hotkey: None,
+            lang: Some(Lang::Zh),
             ..Settings::default()
         };
+        fs::create_dir_all(&folders.notes).unwrap();
+        prepare(&root, &mut settings);
+        cx.update(bind_keys);
         let (calls, _) = mpsc::unbounded();
         let (shell, cx) = cx.add_window_view(|window, cx| {
             Shell::new(folders, settings, Box::new(Nobody), calls, window, cx)
         });
         (Self { root, shell }, cx)
+    }
+
+    /// 展开并点进去，把动画走完。
+    fn open(&self, cx: &mut VisualTestContext) {
+        self.shell.update_in(cx, |shell, window, cx| {
+            shell.toggle(window, cx);
+            assert!(shell.is_open());
+            for _ in 0..200 {
+                shell.notch.tick(0.02);
+            }
+        });
+        self.settle(cx);
+    }
+
+    /// 页面滑动按真实时间走，等它停。
+    fn settle(&self, cx: &mut VisualTestContext) {
+        self.shell.update(cx, |shell, cx| {
+            shell.finish_slide();
+            cx.notify();
+        });
+        cx.run_until_parked();
+    }
+
+    fn page(&self, cx: &mut VisualTestContext) -> Page {
+        self.shell.read_with(cx, |shell, _| shell.page())
+    }
+
+    fn toast(&self, cx: &mut VisualTestContext) -> Option<String> {
+        self.shell
+            .read_with(cx, |shell, _| Some(shell.toast.as_ref()?.text.to_string()))
+    }
+
+    /// 新建几篇存好，返回按标签顺序的编号，停在最后一篇。
+    fn fill(&self, titles: &[&str], cx: &mut VisualTestContext) -> Vec<NoteId> {
+        for (at, title) in titles.iter().enumerate() {
+            if at > 0 {
+                self.shell
+                    .update_in(cx, |shell, window, cx| shell.new_note(window, cx));
+            }
+            self.write(title, cx);
+        }
+        self.save(cx);
+        self.shell
+            .read_with(cx, |shell, _| shell.library.tabs().to_vec())
+    }
+
+    fn active(&self, cx: &mut VisualTestContext) -> NoteId {
+        self.shell.read_with(cx, |shell, _| shell.library.active())
+    }
+
+    fn change(&self, cx: &mut VisualTestContext, change: impl FnOnce(&mut Settings)) {
+        self.shell.update_in(cx, |shell, window, cx| {
+            shell.change_settings(change, window, cx);
+        });
+        cx.run_until_parked();
     }
 
     fn note(&self, file: &str) -> PathBuf {
@@ -71,7 +154,9 @@ impl Bench {
     }
 
     fn save(&self, cx: &mut VisualTestContext) {
-        self.shell.update(cx, |shell, cx| shell.save(cx));
+        self.shell.update(cx, |shell, cx| {
+            shell.save(cx);
+        });
     }
 
     fn check(&self, cx: &mut VisualTestContext) {
@@ -156,4 +241,392 @@ fn failed_saves_are_retried(cx: &mut TestAppContext) {
         fs::read_to_string(bench.note("买菜.md")).unwrap(),
         "# 买菜\n番茄"
     );
+}
+
+/// macOS 用 Cmd，其他用 Ctrl。
+fn main_key(key: &str) -> String {
+    let held = if cfg!(target_os = "macos") {
+        "cmd"
+    } else {
+        "ctrl"
+    };
+    format!("{held}-{key}")
+}
+
+#[gpui::test]
+fn shortcuts_open_pages_and_escape_steps_back(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("shortcuts", cx);
+    bench.open(cx);
+    for (key, page) in [("p", Page::AllNotes), (",", Page::Settings)] {
+        cx.simulate_keystrokes(&main_key(key));
+        bench.settle(cx);
+        assert_eq!(bench.page(cx), page);
+        cx.simulate_keystrokes("escape");
+        bench.settle(cx);
+        assert_eq!(bench.page(cx), Page::Notes);
+        let open = bench.shell.read_with(cx, |shell, _| shell.is_open());
+        assert!(open, "先返回，不收面板");
+    }
+    // 回来以后接着能打字。
+    cx.simulate_input("买菜");
+    assert_eq!(bench.shown(cx), "买菜");
+    cx.simulate_keystrokes("escape");
+    let open = bench.shell.read_with(cx, |shell, _| shell.is_open());
+    assert!(!open);
+}
+
+#[gpui::test]
+fn tabs_can_be_driven_from_the_keyboard(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("tab-keys", cx);
+    let ids = bench.fill(&["甲", "乙", "丙"], cx);
+    bench.open(cx);
+    cx.simulate_keystrokes("ctrl-tab");
+    assert_eq!(bench.active(cx), ids[0], "到头从另一头接着");
+    cx.simulate_keystrokes("ctrl-tab");
+    assert_eq!(bench.shown(cx), "乙");
+    cx.simulate_keystrokes("ctrl-shift-tab");
+    assert_eq!(bench.shown(cx), "甲");
+    cx.simulate_keystrokes(&main_key("n"));
+    assert_eq!(bench.shown(cx), "");
+    cx.simulate_keystrokes(&main_key("w"));
+    let tabs = bench
+        .shell
+        .read_with(cx, |shell, _| shell.library.tabs().to_vec());
+    assert_eq!(tabs, ids, "关的是刚新建的那个，面板还开着");
+    assert!(bench.shell.read_with(cx, |shell, _| shell.is_open()));
+}
+
+#[gpui::test]
+fn deleting_can_be_undone_from_the_toast(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("undo", cx);
+    let ids = bench.fill(&["甲"], cx);
+    bench.open(cx);
+    // 只删没有文件的空笔记：删有文件的会真的丢进用户的废纸篓。
+    cx.simulate_keystrokes(&main_key("n"));
+    let blank = bench.active(cx);
+    bench
+        .shell
+        .update(cx, |shell, cx| shell.on_tab(&TabEvent::Delete(blank), cx));
+    assert_eq!(bench.active(cx), ids[0]);
+    assert_eq!(bench.toast(cx).unwrap(), "已删除「新笔记」");
+    bench
+        .shell
+        .update_in(cx, |shell, window, cx| shell.undo_delete(window, cx));
+    assert_eq!(bench.active(cx), blank, "回到原来的标签");
+}
+
+#[gpui::test]
+fn toasts_leave_after_a_while(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("toast", cx);
+    bench.shell.update(cx, |shell, cx| {
+        shell.say("收着时说的".into(), false, cx);
+    });
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(20));
+    assert!(bench.toast(cx).is_some(), "没展开时不计时");
+    bench.open(cx);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(4));
+    cx.run_until_parked();
+    let leaving = |cx: &mut VisualTestContext| {
+        bench.shell.update(cx, |shell, _| {
+            shell.toast.as_mut().is_none_or(|toast| {
+                for _ in 0..200 {
+                    toast.tick(0.02);
+                }
+                toast.is_gone()
+            })
+        })
+    };
+    assert!(!leaving(cx));
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(2));
+    cx.run_until_parked();
+    assert!(leaving(cx));
+}
+
+#[gpui::test]
+fn search_finds_and_opens_a_closed_note(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("search", cx);
+    let ids = bench.fill(&["# 买菜\n番茄和鸡蛋", "# 周报\n番茄钟", "# 灵感"], cx);
+    bench
+        .shell
+        .update(cx, |shell, cx| shell.on_tab(&TabEvent::Close(ids[0]), cx));
+    bench.open(cx);
+    cx.simulate_keystrokes(&main_key("p"));
+    bench.settle(cx);
+    cx.simulate_input("番茄和");
+    cx.simulate_keystrokes("down down up enter");
+    bench.settle(cx);
+    assert_eq!(bench.page(cx), Page::Notes);
+    assert_eq!(bench.active(cx), ids[0]);
+    assert_eq!(bench.shown(cx), "# 买菜\n番茄和鸡蛋");
+
+    // 每次打开都从头找起，没有结果时回车什么也不做。
+    cx.simulate_keystrokes(&main_key("p"));
+    bench.settle(cx);
+    let query = bench
+        .shell
+        .read_with(cx, |shell, cx| shell.all_notes.read(cx).query(cx));
+    assert_eq!(query, "");
+    cx.simulate_input("没有这个");
+    cx.simulate_keystrokes("enter");
+    assert_eq!(bench.page(cx), Page::AllNotes);
+}
+
+#[gpui::test]
+fn language_and_theme_apply_at_once_and_are_saved(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("theme", cx);
+    bench.open(cx);
+    cx.simulate_keystrokes(&main_key(","));
+    bench.settle(cx);
+    bench.change(cx, |settings| {
+        settings.lang = Some(Lang::En);
+        settings.appearance = Some(Appearance::Dark);
+        settings.accent = Accent::Orange;
+    });
+    bench.shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.texts().settings, "Settings");
+        assert_eq!(shell.target, Theme::new(Appearance::Dark, Accent::Orange));
+        assert_eq!(&Settings::load(&bench.root), shell.settings());
+    });
+}
+
+#[gpui::test]
+fn changing_the_folder_saves_first_and_moves_nothing(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("folder", cx);
+    let other = bench.root.join("other");
+    fs::create_dir_all(&other).unwrap();
+    fs::write(other.join("别处.md"), "# 别处").unwrap();
+    bench.open(cx);
+    bench.write("# 买菜\n还没存", cx);
+    let go = |dir: Option<PathBuf>, cx: &mut VisualTestContext| {
+        bench.shell.update_in(cx, |shell, window, cx| {
+            shell.change_notes_dir(dir, window, cx);
+        });
+        cx.run_until_parked();
+    };
+    go(Some(other.clone()), cx);
+    assert_eq!(bench.shown(cx), "# 别处");
+    assert_eq!(
+        fs::read_to_string(bench.note("买菜.md")).unwrap(),
+        "# 买菜\n还没存"
+    );
+    assert_eq!(fs::read_dir(&other).unwrap().count(), 1, "不留下试写的文件");
+    assert_eq!(Settings::load(&bench.root).notes_dir, Some(other.clone()));
+
+    // 用不了的位置：留在原处并说明。
+    fs::write(bench.root.join("file"), "").unwrap();
+    go(Some(bench.root.join("file")), cx);
+    assert!(bench.toast(cx).unwrap().contains("用不了"));
+    assert_eq!(bench.shown(cx), "# 别处");
+    assert_eq!(Settings::load(&bench.root).notes_dir, Some(other));
+
+    go(None, cx);
+    assert_eq!(bench.shown(cx), "# 买菜\n还没存");
+    assert_eq!(Settings::load(&bench.root).notes_dir, None);
+}
+
+#[gpui::test]
+fn picking_a_folder_folds_the_panel_and_returns_to_settings(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("picker", cx);
+    let other = bench.root.join("other");
+    fs::create_dir_all(&other).unwrap();
+    bench.open(cx);
+    cx.simulate_keystrokes(&main_key(","));
+    bench.settle(cx);
+    bench
+        .shell
+        .update_in(cx, |shell, window, cx| shell.pick_notes_dir(window, cx));
+    assert!(!bench.shell.read_with(cx, |shell, _| shell.is_open()));
+    let chosen = other.clone();
+    cx.simulate_path_prompt_response(move |_| Some(vec![chosen]));
+    cx.run_until_parked();
+    bench.shell.read_with(cx, |shell, _| {
+        assert!(shell.is_open());
+        assert_eq!(shell.page(), Page::Settings);
+        assert_eq!(shell.notes_dir(), other);
+    });
+}
+
+#[gpui::test]
+fn a_missing_folder_falls_back_and_says_so(cx: &mut TestAppContext) {
+    let missing = |root: &std::path::Path| root.join("移动硬盘/笔记");
+    let (bench, cx) = Bench::with(
+        "missing",
+        |root, settings| settings.notes_dir = Some(missing(root)),
+        cx,
+    );
+    assert!(bench.toast(cx).unwrap().contains("先用默认文件夹"));
+    bench.write("# 买菜", cx);
+    bench.save(cx);
+    assert!(bench.note("买菜.md").exists());
+    assert!(
+        !missing(&bench.root).exists(),
+        "不在没插的硬盘的位置上建目录"
+    );
+}
+
+fn slide_over_editor(steps: &[(f32, f32)], phase: TouchPhase, cx: &mut VisualTestContext) {
+    let position: Point<Pixels> = point(px(260.), px(220.));
+    for (x, y) in steps {
+        cx.simulate_event(ScrollEvent {
+            position,
+            delta: ScrollDelta::Pixels(point(px(*x), px(*y))),
+            touch_phase: phase,
+            modifiers: Modifiers::default(),
+            ..Default::default()
+        });
+    }
+}
+
+#[gpui::test]
+fn sideways_swipes_turn_one_tab_at_a_time(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("swipe", cx);
+    let ids = bench.fill(&["甲", "乙", "丙"], cx);
+    bench.open(cx);
+    let swipe = |step: (f32, f32), cx: &mut VisualTestContext| {
+        slide_over_editor(&[(0., 0.)], TouchPhase::Started, cx);
+        slide_over_editor(&[step; 30], TouchPhase::Moved, cx);
+        slide_over_editor(&[(0., 0.)], TouchPhase::Ended, cx);
+        // 惯性。
+        slide_over_editor(&[step; 30], TouchPhase::Moved, cx);
+        bench.active(cx)
+    };
+    assert_eq!(swipe((12., 1.), cx), ids[1]);
+    assert_eq!(swipe((2., 15.), cx), ids[1], "竖着滚不切");
+    assert_eq!(swipe((12., 0.), cx), ids[0]);
+    assert_eq!(swipe((12., 0.), cx), ids[0], "第一篇左边没有了");
+    assert_eq!(swipe((-12., 0.), cx), ids[1]);
+}
+
+#[gpui::test]
+fn format_buttons_keep_typing_in_the_note(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("format", cx);
+    bench.open(cx);
+    cx.simulate_input("买菜");
+    // 底栏第一个按钮：面板 480×408，四周另有一圈。
+    let bold = point(px(36. + 14. + 14.), px(408. - 20.));
+    cx.simulate_click(bold, Modifiers::default());
+    cx.simulate_input("粗");
+    assert_eq!(bench.shown(cx), "买菜**粗**");
+    assert!(bench.shell.read_with(cx, |shell, _| shell.is_open()));
+}
+
+#[gpui::test]
+fn recording_a_shortcut_holds_the_panel_and_escape_gives_up(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("record", cx);
+    bench.open(cx);
+    cx.simulate_keystrokes(&main_key(","));
+    bench.settle(cx);
+    bench
+        .shell
+        .update(cx, |shell, cx| shell.start_recording(cx));
+    let occupied =
+        |cx: &mut VisualTestContext| bench.shell.read_with(cx, |shell, cx| shell.is_occupied(cx));
+    assert!(occupied(cx), "录的时候不能收回");
+    // 不带修饰键的不收，也不会漏到别处去。
+    cx.simulate_keystrokes("n");
+    assert!(occupied(cx));
+    cx.simulate_keystrokes("escape");
+    assert!(!occupied(cx));
+    assert_eq!(bench.page(cx), Page::Settings, "这次 Esc 只是不录了");
+    bench
+        .shell
+        .read_with(cx, |shell, _| assert_eq!(shell.settings().hotkey, None));
+}
+
+#[gpui::test]
+fn closing_right_after_typing_nods(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("nod", cx);
+    bench
+        .shell
+        .update_in(cx, |shell, window, cx| shell.watch(window, cx));
+    bench.open(cx);
+    cx.simulate_input("买菜");
+    cx.simulate_keystrokes("escape");
+    let side = |cx: &mut VisualTestContext| {
+        bench.shell.update_in(cx, |shell, window, cx| {
+            shell.watch(window, cx);
+            for _ in 0..200 {
+                shell.notch.tick(0.02);
+            }
+            shell.notch.side()
+        })
+    };
+    assert!(bench.note("买菜.md").exists());
+    assert!(side(cx) > 40., "收起后还探着头");
+    bench.shell.update(cx, |shell, _| {
+        assert!(shell.announced && shell.is_peeking());
+        shell.watched -= std::time::Duration::from_secs(2);
+    });
+    assert_eq!(side(cx), 0., "过一会儿收回去");
+}
+
+#[cfg(unix)]
+#[gpui::test]
+fn failed_saves_say_why(cx: &mut TestAppContext) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (bench, cx) = Bench::new("why", cx);
+    bench.write("# 买菜", cx);
+    bench.save(cx);
+    let allow = |mode| {
+        fs::set_permissions(bench.root.join("notes"), fs::Permissions::from_mode(mode)).unwrap();
+    };
+    allow(0o500);
+    bench.write("# 买菜\n番茄", cx);
+    bench.save(cx);
+    bench.shell.read_with(cx, |shell, _| {
+        let Saved::No(failure) = &shell.saved else {
+            panic!("{:?}", shell.saved);
+        };
+        assert_eq!(failure.short(shell.texts()), "没有写入权限");
+    });
+    allow(0o700);
+    bench.save(cx);
+    bench
+        .shell
+        .read_with(cx, |shell, _| assert!(matches!(shell.saved, Saved::Yes)));
+}
+
+#[gpui::test]
+fn escape_leaves_a_tab_menu_or_rename_before_the_panel(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("tab-menu", cx);
+    bench.fill(&["甲"], cx);
+    bench.open(cx);
+    let busy = |cx: &mut VisualTestContext| {
+        bench
+            .shell
+            .read_with(cx, |shell, cx| (shell.is_open(), shell.is_occupied(cx)))
+    };
+    let tab = gpui::point(px(crate::notch::MARGIN.0 + 34.), px(20.));
+    let menu = |cx: &mut VisualTestContext| {
+        cx.simulate_mouse_down(tab, gpui::MouseButton::Right, Modifiers::none());
+        cx.simulate_mouse_up(tab, gpui::MouseButton::Right, Modifiers::none());
+    };
+    let fade = |cx: &mut VisualTestContext| {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(200));
+        cx.run_until_parked();
+    };
+    cx.simulate_click(tab, Modifiers::none());
+    cx.simulate_input("丙");
+    assert!(bench.shown(cx).contains('丙'), "点标签后接着能打字");
+
+    menu(cx);
+    assert_eq!(busy(cx), (true, true), "菜单开着");
+    cx.simulate_keystrokes("escape");
+    fade(cx);
+    assert_eq!(busy(cx), (true, false), "只关菜单");
+
+    menu(cx);
+    cx.simulate_keystrokes("down enter");
+    fade(cx);
+    assert_eq!(busy(cx), (true, true), "正在改名");
+    cx.simulate_keystrokes("escape");
+    assert_eq!(busy(cx), (true, false), "只退出改名");
+    cx.simulate_input("乙");
+    assert!(bench.shown(cx).contains('乙'), "键盘回到正文");
+    cx.simulate_keystrokes("escape");
+    assert!(!busy(cx).0);
 }

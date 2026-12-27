@@ -801,7 +801,7 @@ impl TabBar {
                         .items_center()
                         .justify_center()
                         .opacity(closable * strength)
-                        .aria_label(close_label(self.lang))
+                        .aria_label(texts(self.lang).close_tab)
                         .child(icon(icons::CLOSE, 12., theme.text.opacity(0.65)))
                         // 按在 × 上不该开始拖标签。
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -1072,7 +1072,7 @@ impl Render for TabBar {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .aria_label(new_label(self.lang))
+                        .aria_label(texts(self.lang).new_note)
                         .child(icon(icons::PLUS, 18., theme.text))
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(TabEvent::New))),
                 )
@@ -1110,20 +1110,6 @@ fn paint_active(area: Bounds<Pixels>, color: Hsla, window: &mut Window) {
     path.close();
     if let Ok(path) = path.build() {
         window.paint_path(path, color);
-    }
-}
-
-fn close_label(lang: Lang) -> &'static str {
-    match lang {
-        Lang::Zh => "关闭标签",
-        Lang::En => "Close tab",
-    }
-}
-
-fn new_label(lang: Lang) -> &'static str {
-    match lang {
-        Lang::Zh => "新建笔记",
-        Lang::En => "New note",
     }
 }
 
