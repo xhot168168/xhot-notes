@@ -4,6 +4,8 @@ use crate::settings::Summon;
 
 /// 悬停多久才展开，秒；鼠标只是路过时不弹。
 pub const DWELL: f32 = 0.12;
+/// 缩成细边时要停得更久：下面是浏览器标签，鼠标常常冲到顶边去点它。
+pub const EDGE_DWELL: f32 = 0.4;
 /// 离开多久才收回，秒。
 pub const LINGER: f32 = 0.22;
 
@@ -24,6 +26,10 @@ pub struct Seen {
     pub over: bool,
     /// 组字、菜单、拖动等，这时不能收回。
     pub busy: bool,
+    /// 按着鼠标从别处过来：在选文字或拖窗口，不是冲着刘海来的。
+    pub passing: bool,
+    /// 拖着文件过来。
+    pub files: bool,
 }
 
 #[derive(Debug, Default)]
@@ -33,6 +39,8 @@ pub struct Trigger {
     engaged: bool,
     /// 鼠标进来或离开了多久。
     waited: f32,
+    /// 刚被主动收起，鼠标得先离开一次；不然停在刘海上按 Esc，马上又会弹出来。
+    wary: bool,
 }
 
 impl Trigger {
@@ -40,22 +48,29 @@ impl Trigger {
         self.phase
     }
 
+    pub fn is_open(&self) -> bool {
+        self.phase == Phase::Open
+    }
+
     pub fn is_engaged(&self) -> bool {
         self.engaged
     }
 
-    /// 过了 `elapsed` 秒。
-    pub fn advance(&mut self, elapsed: f32, seen: Seen, summon: Summon) {
+    /// 过了 `elapsed` 秒。`dwell` 是悬停多久才展开。
+    pub fn advance(&mut self, elapsed: f32, seen: Seen, summon: Summon, dwell: f32) {
+        let wanted = seen.over && summon != Summon::Manual && (seen.files || !seen.passing);
+        self.wary &= seen.over;
         match self.phase {
             Phase::Resting => {
-                if seen.over && summon != Summon::Manual {
+                if wanted && !self.wary {
                     self.enter(Phase::Peeking);
                 }
             }
-            Phase::Peeking if !seen.over => self.enter(Phase::Resting),
+            Phase::Peeking if !wanted => self.enter(Phase::Resting),
             Phase::Peeking => {
                 self.waited += elapsed;
-                if summon == Summon::Hover && self.waited >= DWELL {
+                // 拖着文件时没法点击，点击模式下也靠停留展开。
+                if (summon == Summon::Hover || seen.files) && self.waited >= dwell {
                     self.enter(Phase::Open);
                 }
             }
@@ -70,34 +85,38 @@ impl Trigger {
     }
 
     /// 在形状上按下了鼠标：收着就展开，展开着就算开始编辑。
-    pub fn press(&mut self) {
-        self.open(true);
+    pub fn press(&mut self, summon: Summon) {
+        if self.is_open() || summon != Summon::Manual {
+            self.engage();
+        }
     }
 
-    /// 点了别处。
-    pub fn press_outside(&mut self, busy: bool) {
-        if !busy {
+    /// 主动收起：点了别处、按 Esc 等。忙的时候不收。
+    pub fn dismiss(&mut self, busy: bool) {
+        if self.is_open() && !busy {
             self.close();
         }
     }
 
-    /// 快捷键或托盘。
-    pub fn toggle(&mut self) {
-        if self.phase == Phase::Open {
-            self.close();
+    /// 快捷键或托盘。只是悬停展开、键盘还在别处时，先把键盘拿过来而不是收起。
+    pub fn toggle(&mut self, busy: bool, has_keyboard: bool) {
+        if self.is_open() && has_keyboard {
+            self.dismiss(busy);
         } else {
-            self.open(true);
+            self.engage();
         }
     }
 
-    pub fn open(&mut self, engaged: bool) {
-        self.enter(Phase::Open);
-        self.engaged = engaged;
-    }
-
+    /// 不管忙不忙都收起，回到初始状态。
     pub fn close(&mut self) {
         self.enter(Phase::Resting);
         self.engaged = false;
+        self.wary = true;
+    }
+
+    fn engage(&mut self) {
+        self.enter(Phase::Open);
+        self.engaged = true;
     }
 
     fn enter(&mut self, phase: Phase) {
@@ -110,18 +129,17 @@ impl Trigger {
 mod tests {
     use super::*;
 
-    const OVER: Seen = Seen {
-        over: true,
-        busy: false,
-    };
     const AWAY: Seen = Seen {
         over: false,
         busy: false,
+        passing: false,
+        files: false,
     };
+    const OVER: Seen = Seen { over: true, ..AWAY };
 
     fn run(trigger: &mut Trigger, seconds: f32, seen: Seen, summon: Summon) -> Phase {
         for _ in 0..(seconds * 100.).round() as usize {
-            trigger.advance(0.01, seen, summon);
+            trigger.advance(0.01, seen, summon, DWELL);
         }
         trigger.phase()
     }
@@ -137,6 +155,7 @@ mod tests {
     fn hovering_opens_and_leaving_closes() {
         let mut trigger = Trigger::default();
         assert_eq!(run(&mut trigger, 0.2, OVER, Summon::Hover), Phase::Open);
+        assert!(!trigger.is_engaged(), "悬停只展开，不拿键盘");
         assert_eq!(run(&mut trigger, 0.15, AWAY, Summon::Hover), Phase::Open);
         // 又移回来，重新计时。
         run(&mut trigger, 0.02, OVER, Summon::Hover);
@@ -148,11 +167,11 @@ mod tests {
     fn editing_keeps_it_open_until_dismissed() {
         let mut trigger = Trigger::default();
         run(&mut trigger, 0.2, OVER, Summon::Hover);
-        trigger.press();
+        trigger.press(Summon::Hover);
         assert_eq!(run(&mut trigger, 5., AWAY, Summon::Hover), Phase::Open);
-        trigger.press_outside(true);
+        trigger.dismiss(true);
         assert_eq!(trigger.phase(), Phase::Open, "组字时点外面不收");
-        trigger.press_outside(false);
+        trigger.dismiss(false);
         assert_eq!(trigger.phase(), Phase::Resting);
         assert!(!trigger.is_engaged());
     }
@@ -161,23 +180,64 @@ mod tests {
     fn busy_panel_waits() {
         let mut trigger = Trigger::default();
         run(&mut trigger, 0.2, OVER, Summon::Hover);
-        let busy = Seen {
-            over: false,
-            busy: true,
-        };
+        let busy = Seen { busy: true, ..AWAY };
         assert_eq!(run(&mut trigger, 2., busy, Summon::Hover), Phase::Open);
         assert_eq!(run(&mut trigger, 0.3, AWAY, Summon::Hover), Phase::Resting);
     }
 
     #[test]
-    fn click_and_manual_modes_ignore_hovering() {
+    fn click_mode_needs_a_click_and_manual_mode_ignores_the_mouse() {
         let mut trigger = Trigger::default();
         assert_eq!(run(&mut trigger, 2., OVER, Summon::Click), Phase::Peeking);
-        trigger.press();
+        trigger.press(Summon::Click);
         assert_eq!(trigger.phase(), Phase::Open);
-        trigger.toggle();
+
+        let mut trigger = Trigger::default();
         assert_eq!(run(&mut trigger, 2., OVER, Summon::Manual), Phase::Resting);
-        trigger.toggle();
+        trigger.press(Summon::Manual);
+        assert_eq!(trigger.phase(), Phase::Resting);
+        trigger.toggle(false, false);
         assert_eq!(trigger.phase(), Phase::Open);
+    }
+
+    #[test]
+    fn hotkey_takes_the_keyboard_before_it_closes() {
+        let mut trigger = Trigger::default();
+        run(&mut trigger, 0.2, OVER, Summon::Hover);
+        trigger.toggle(false, false);
+        assert!(trigger.is_open() && trigger.is_engaged());
+        trigger.toggle(true, true);
+        assert!(trigger.is_open(), "组字时不收");
+        trigger.toggle(false, true);
+        assert!(!trigger.is_open());
+    }
+
+    #[test]
+    fn dismissing_with_the_mouse_on_the_notch_does_not_bounce() {
+        let mut trigger = Trigger::default();
+        run(&mut trigger, 0.2, OVER, Summon::Hover);
+        trigger.dismiss(false);
+        assert_eq!(run(&mut trigger, 3., OVER, Summon::Hover), Phase::Resting);
+        run(&mut trigger, 0.02, AWAY, Summon::Hover);
+        assert_eq!(run(&mut trigger, 0.2, OVER, Summon::Hover), Phase::Open);
+    }
+
+    #[test]
+    fn dragging_opens_only_with_files() {
+        let passing = Seen {
+            passing: true,
+            ..OVER
+        };
+        let files = Seen {
+            files: true,
+            ..passing
+        };
+        for summon in [Summon::Hover, Summon::Click] {
+            let mut trigger = Trigger::default();
+            assert_eq!(run(&mut trigger, 1., passing, summon), Phase::Resting);
+            assert_eq!(run(&mut trigger, 0.2, files, summon), Phase::Open);
+        }
+        let mut trigger = Trigger::default();
+        assert_eq!(run(&mut trigger, 1., files, Summon::Manual), Phase::Resting);
     }
 }
