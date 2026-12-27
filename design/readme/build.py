@@ -22,6 +22,8 @@ FONT = "-apple-system,BlinkMacSystemFont,Segoe UI,PingFang SC,Microsoft YaHei,sa
 WHITE, SOFT, TINT = "#FFFFFF", "#A9BDBE", "#62BDB8"
 # 截图里面板两侧留的空，单位是截图像素。
 SIDE, PANEL = 72, (960, 816)
+# 面板顶部两侧反向圆角和底部圆角，单位也是截图像素。收着时按 src/notch/state.rs 换算。
+EAR, CORNER = 24, 48
 # XHot 的轮廓，和 assets/brand/logo.svg 一样。
 FLAME = (
     '<path fill="#fff" d="M512 940C322 940 180 812 180 636 180 500 268 440 262 306 260 272 290 260 314 284 346 318 380 350 '
@@ -95,22 +97,24 @@ def hero(lang: str) -> str:
     # 屏幕的左上角和大小，里面的东西都从屏幕左上角算起。
     left, top, sw, sh = 130, 196, 940, 588
     mid = sw / 2
-    # 收着、探头、展开时的宽、高、圆角。
-    rest, peek, full = (170, 28, 10), (290, 32, 12), (600, 510, 28)
-    scale = full[0] / PANEL[0]
+    # 收着、探头、展开时的宽、高、底部圆角、顶部两侧反向圆角。
+    scale = 600 / PANEL[0]
+    small = (CORNER * scale * 10 / 24, EAR * scale * 6 / 12)
+    rest, peek, full = (170, 28, *small), (290, 32, *small), (600, 510, CORNER * scale, EAR * scale)
     times = [0, 0.13, 0.17, 0.27, 0.32, 0.84, 0.88, 1]
 
-    def through(attribute, a, b, c):
-        return animate(attribute, [a, a, b, b, c, c, a, a], times)
+    def outline(width, high, corner, ear):
+        """和 src/notch/shape.rs 画的一样：两侧用反向圆角接到屏幕顶边，底部两个圆角。上面多画一截藏在屏幕外。"""
+        x, y = mid - width / 2, mid + width / 2
+        return (
+            f"M{x - ear:.2f} -40H{y + ear:.2f}V0Q{y:.2f} 0 {y:.2f} {ear:.2f}V{high - corner:.2f}Q{y:.2f} {high} {y - corner:.2f} {high}"
+            f"H{x + corner:.2f}Q{x:.2f} {high} {x:.2f} {high - corner:.2f}V{ear:.2f}Q{x:.2f} 0 {x - ear:.2f} 0Z"
+        )
 
-    xs = [mid - w / 2 for w, _, _ in (rest, peek, full)]
-    # 上面多画一截藏在屏幕外，只露出底部两个圆角。
-    size = f'x="{xs[2]}" y="-40" width="{full[0]}" height="{full[1] + 40}" rx="{full[2]}"'
-    moving = (
-        f"<rect {size}>" + through("x", *xs) + through("width", rest[0], peek[0], full[0])
-        + through("height", rest[1] + 40, peek[1] + 40, full[1] + 40)
-        + through("rx", rest[2], peek[2], full[2]) + "</rect>"
-    )
+    xs = [mid - each[0] / 2 for each in (rest, peek, full)]
+    shapes = [outline(*each) for each in (rest, rest, peek, peek, full, full, rest, rest)]
+    size = f'd="{outline(*full)}"'
+    moving = f"<path {size}>" + animate("d", shapes, times) + "</path>"
     show = animate("opacity", [0, 0, 1, 1, 0, 0], [0, 0.302, 0.335, 0.83, 0.85, 1])
     peeking = animate("opacity", [0, 0, 1, 1, 0, 0], [0, 0.14, 0.17, 0.27, 0.285, 1])
     # 标题先贴着刘海右边，再落到标签上。
@@ -150,8 +154,8 @@ def hero(lang: str) -> str:
 <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#A9B3B4"/><stop offset="1" stop-color="#596466"/></linearGradient>
 <clipPath id="screen"><path d="M0 {sh}V16a16 16 0 0 1 16-16h{sw - 32}a16 16 0 0 1 16 16v{sh - 16}z"/></clipPath>
 <clipPath id="grown">{moving}</clipPath>
-<clipPath id="open"><rect {size}/></clipPath>
-<image id="panel" x="{xs[2]}" y="0" width="{full[0]}" height="{full[1]}" xlink:href="{picture("panel" + lang, 960)}"/>
+<clipPath id="open"><path {size}/></clipPath>
+<image id="panel" x="{xs[2] - full[3]}" y="0" width="{full[0] + full[3] * 2}" height="{full[1]}" xlink:href="{picture("panel" + lang, PANEL[0] + EAR * 2, (-EAR, 0, PANEL[0] + EAR, PANEL[1]))}"/>
 </defs>
 <rect width="1200" height="{height}" rx="26" fill="url(#room)"/>
 <g font-family="{FONT}">
