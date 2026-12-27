@@ -24,8 +24,8 @@ const PEEK: (f32, f32) = (64., 2.);
 /// 收起后告知一件事时变宽多少、停留几秒。两侧要各放得下三个小字。
 const ANNOUNCE: (f32, f32) = (96., 2.);
 const ANNOUNCE_TIME: f32 = 1.2;
-/// 缩成细边时多高。
-const EDGE: f32 = 4.;
+/// 缩成细边时的宽高。比刘海窄，像顶边垂下来的一个小把手；再高就碰到浏览器标签上的字了。
+const EDGE: (f32, f32) = (112., 6.);
 /// 展开后鼠标出界多远仍算在上面，免得擦边就收。
 const OPEN_SLACK: f32 = 10.;
 /// 拖着文件离多近就展开。
@@ -35,7 +35,7 @@ const FILES_SLACK: f32 = 40.;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Look {
     Full,
-    /// 底下的窗口最大化了，缩成贴顶细边。
+    /// 底下的窗口最大化了，又没有菜单栏隔着，缩成贴顶细边。
     Edge,
     /// 完全不见，也不理会鼠标，只能用快捷键或托盘打开。
     Gone,
@@ -370,8 +370,10 @@ impl Notch {
     fn look(&self) -> Look {
         match &self.screen {
             Some(screen) if screen.notch.is_some() => Look::Full,
-            Some(_) if self.settings.drawn_notch => match self.cover {
+            Some(screen) if self.settings.drawn_notch => match self.cover {
                 Cover::Clear => Look::Full,
+                // 菜单栏把最大化的窗口隔在下面，刘海不挡它。
+                Cover::Maximized if screen.menu_bar > 0. => Look::Full,
                 Cover::Maximized => Look::Edge,
                 Cover::Fullscreen => Look::Gone,
             },
@@ -392,7 +394,7 @@ impl Notch {
         let (width, height) = self.screen.as_ref().map_or(DRAWN, Screen::size_of_notch);
         match self.look() {
             Look::Full => (width, height),
-            Look::Edge => (width, EDGE),
+            Look::Edge => EDGE,
             Look::Gone => (width, 0.),
         }
     }
@@ -471,7 +473,12 @@ impl Notch {
 
 impl Screen {
     fn size_of_notch(&self) -> (f32, f32) {
-        self.notch.unwrap_or(DRAWN)
+        let height = if self.menu_bar > 0. {
+            self.menu_bar
+        } else {
+            DRAWN.1
+        };
+        self.notch.unwrap_or((DRAWN.0, height))
     }
 }
 
@@ -516,6 +523,7 @@ mod tests {
             name: id.into(),
             size: (width, 1000.),
             notch,
+            menu_bar: 0.,
             primary: notch.is_none(),
         }
     }
@@ -797,7 +805,7 @@ mod tests {
         let mut test = Test::new(PLAIN, Settings::default());
         test.world.cover = Cover::Maximized;
         test.run(2.);
-        assert_eq!(test.size(), (DRAWN.0, EDGE));
+        assert_eq!(test.size(), EDGE);
 
         test.world.cover = Cover::Fullscreen;
         test.run(2.);
@@ -816,6 +824,35 @@ mod tests {
         test.world.cover = Cover::Clear;
         test.at(PLAIN, 0., 800.).run(2.);
         assert_eq!(test.size(), DRAWN);
+    }
+
+    #[test]
+    fn a_menu_bar_leaves_room_for_the_whole_notch() {
+        let mut test = Test::new(PLAIN, Settings::default());
+        test.world.screens[1].menu_bar = 25.;
+        test.run(2.);
+        let whole = (DRAWN.0, 25.);
+        assert_eq!(test.size(), whole, "和菜单栏一样高，不压住下面的窗口");
+        test.world.cover = Cover::Maximized;
+        test.run(2.);
+        assert_eq!(test.size(), whole, "最大化的窗口在菜单栏下面，不用让");
+        // 看得见就照常用：碰一下很快展开，收起后也能说「已记下」。
+        test.at(PLAIN, 0., 10.).run(0.3);
+        assert!(test.notch.is_open());
+        test.at(PLAIN, 0., 800.).run(1.5);
+        test.notch.announce();
+        test.run(0.5);
+        assert_eq!(test.size().0, DRAWN.0 + ANNOUNCE.0);
+        test.run(2.);
+
+        test.world.cover = Cover::Fullscreen;
+        test.run(2.);
+        assert_eq!(test.size().1, 0., "真正全屏时照样躲开");
+        // 菜单栏改成自动隐藏：最大化的窗口顶到屏幕边上，要让出来。
+        test.world.screens[1].menu_bar = 0.;
+        test.world.cover = Cover::Maximized;
+        test.run(2.);
+        assert_eq!(test.size(), EDGE);
     }
 
     #[test]

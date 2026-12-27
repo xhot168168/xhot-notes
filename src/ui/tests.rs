@@ -32,6 +32,7 @@ impl Eyes for Nobody {
             name: "屏".into(),
             size: (1440., 900.),
             notch: None,
+            menu_bar: 0.,
             primary: true,
         }]
     }

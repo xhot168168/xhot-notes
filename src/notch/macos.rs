@@ -214,7 +214,9 @@ fn cover(screen: &Screen) -> Option<Cover> {
 pub fn screens() -> Vec<Screen> {
     let screens = screens_raw();
     let describe = |(index, screen): (usize, &Retained<NSScreen>)| {
-        let size = screen.frame().size;
+        let (frame, visible) = (screen.frame(), screen.visibleFrame());
+        let size = frame.size;
+        let menu_bar = (frame.origin.y + size.height) - (visible.origin.y + visible.size.height);
         let top = screen.safeAreaInsets().top;
         let sides =
             screen.auxiliaryTopLeftArea().size.width + screen.auxiliaryTopRightArea().size.width;
@@ -224,6 +226,7 @@ pub fn screens() -> Vec<Screen> {
             name: screen.localizedName().to_string(),
             size: (size.width as f32, size.height as f32),
             notch: has_notch.then_some(((size.width - sides) as f32, top as f32)),
+            menu_bar: menu_bar.max(0.) as f32,
             // 系统把主屏排在第一个。
             primary: index == 0,
         }

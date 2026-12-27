@@ -214,6 +214,7 @@ pub fn screens() -> Vec<Screen> {
             ),
             id: monitor.id,
             notch: None,
+            menu_bar: 0.,
             primary: monitor.primary,
         }
     };

@@ -61,6 +61,9 @@ enum Do {
     /// 拔掉演示用的屏幕；只有一块屏时没有效果。
     Unplug,
     Plug,
+    /// 当作没有菜单栏，macOS 上也能看到细边。
+    HideMenuBar,
+    ShowMenuBar,
     /// 只为了在这一刻看一眼。
     Look,
 }
@@ -82,7 +85,11 @@ const NOTCH: Script = &[
     (Click(0., 10.), 0.6, "点击后展开"),
     (Click(0., 700.), 0.6, ""),
     (Set(|s| s.summon = Summon::Hover), 0., ""),
-    (Cover(Cover::Maximized), 1.5, "最大化时的细边"),
+    (Cover(Cover::Maximized), 1.5, "最大化时"),
+    (HideMenuBar, 1.5, "没有菜单栏时的细边"),
+    (Move(0., 2.), 0.3, "细边上悬停"),
+    (Move(0., 700.), 0.5, ""),
+    (ShowMenuBar, 1.2, ""),
     (Cover(Cover::Fullscreen), 1.5, "全屏时"),
     (Move(0., 1.), 0.7, "全屏时悬停"),
     (Toggle, 0.7, "全屏时按快捷键"),
@@ -222,6 +229,7 @@ struct World {
     screen: Screen,
     screens: Vec<Screen>,
     unplugged: bool,
+    no_menu_bar: bool,
     mouse: Mouse,
     cover: Cover,
     keyboard: bool,
@@ -238,6 +246,11 @@ impl Eyes for Scripted {
         let world = self.0.borrow();
         let mut screens = world.screens.clone();
         screens.retain(|screen| !world.unplugged || *screen != world.screen);
+        if world.no_menu_bar {
+            for screen in &mut screens {
+                screen.menu_bar = 0.;
+            }
+        }
         screens
     }
 
@@ -303,6 +316,8 @@ fn act(world: &RefCell<World>, step: &Do, cx: &mut AsyncApp) {
         Cover(cover) => world.cover = cover,
         Unplug => world.unplugged = true,
         Plug => world.unplugged = false,
+        HideMenuBar => world.no_menu_bar = true,
+        ShowMenuBar => world.no_menu_bar = false,
         Look => {}
         Go(page) => {
             drop(world);
@@ -481,6 +496,7 @@ fn main() {
             screen,
             screens,
             unplugged: false,
+            no_menu_bar: false,
             mouse: Mouse::default(),
             cover: Cover::Clear,
             keyboard,

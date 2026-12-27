@@ -23,11 +23,13 @@ pub struct Screen {
     pub size: (f32, f32),
     /// 真刘海的宽高。
     pub notch: Option<(f32, f32)>,
+    /// 顶部菜单栏占多高，最大化的窗口都在它下面。Windows 没有，自动隐藏时也是 0。
+    pub menu_bar: f32,
     /// 主屏。
     pub primary: bool,
 }
 
-/// 没有真刘海时画的那个。
+/// 没有真刘海时画的那个。有菜单栏时和它一样高，不用这里的高度。
 pub const DRAWN: (f32, f32) = if cfg!(windows) {
     (170., 26.)
 } else {
