@@ -1,0 +1,16 @@
+[package]
+name = "xhot-editor"
+description = "边写边排版的 Markdown 编辑器"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+unicode-segmentation.workspace = true
+xhot-ui.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
