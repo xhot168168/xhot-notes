@@ -114,7 +114,7 @@ impl Shell {
     }
 
     /// 给人看的名字，空笔记叫「新笔记」。
-    fn title(&self, id: NoteId) -> String {
+    pub(super) fn title(&self, id: NoteId) -> String {
         let title = self.library.title(id);
         if title.is_empty() {
             self.texts().untitled.into()

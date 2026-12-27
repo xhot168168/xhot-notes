@@ -21,6 +21,8 @@ const STILL: f32 = 0.5;
 const CHECK: f32 = 1.;
 /// 鼠标探头时变宽多少。
 const PEEK: (f32, f32) = (64., 2.);
+/// 真刘海中间放不了东西，要更宽，右边那截才放得下几个字的标题。
+const PEEK_REAL: f32 = 176.;
 /// 收起后告知一件事时变宽多少、停留几秒。两侧要各放得下三个小字。
 const ANNOUNCE: (f32, f32) = (96., 2.);
 const ANNOUNCE_TIME: f32 = 1.2;
@@ -119,6 +121,22 @@ impl Notch {
     /// 比静止时每侧宽出多少，那里才看得见东西：真刘海中间是一块硬件。
     pub fn side(&self) -> f32 {
         ((self.width.value - self.resting_size().0) / 2.).max(0.)
+    }
+
+    /// 探头停稳时每侧宽出多少。
+    pub fn peek_side(&self) -> f32 {
+        let width = if self.is_real() { PEEK_REAL } else { PEEK.0 };
+        width / 2.
+    }
+
+    /// 所在的屏幕有真刘海，中间是硬件。
+    pub fn is_real(&self) -> bool {
+        let screen = self.screen.as_ref();
+        screen.is_some_and(|screen| screen.notch.is_some())
+    }
+
+    pub fn resting_width(&self) -> f32 {
+        self.resting_size().0
     }
 
     /// 收起时短暂变宽，好让界面在两侧说一件事，之后自己缩回。
@@ -344,11 +362,9 @@ impl Notch {
         let rest = self.resting_size();
         let announcing = self.announcing > 0. && self.look() == Look::Full;
         let (width, height) = match self.trigger.phase() {
-            Phase::Resting | Phase::Peeking if announcing => {
-                (rest.0 + ANNOUNCE.0, rest.1 + ANNOUNCE.1)
-            }
+            Phase::Resting if announcing => (rest.0 + ANNOUNCE.0, rest.1 + ANNOUNCE.1),
             Phase::Resting => rest,
-            Phase::Peeking => (rest.0 + PEEK.0, rest.1.max(EDGE.1) + PEEK.1),
+            Phase::Peeking => (rest.0 + self.peek_side() * 2., rest.1.max(EDGE.1) + PEEK.1),
             Phase::Open => self.settings.panel.size(),
         };
         self.width.aim(width);

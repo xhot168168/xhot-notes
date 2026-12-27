@@ -15,6 +15,7 @@ use xhot_ui::theme::blend;
 use xhot_ui::{Appearance, FONT, Lang, Theme};
 
 use super::all_notes::AllNotes;
+use super::headline::{Flight, Headline};
 use super::mascot::{Mascot, Mood};
 use super::puff::Puff;
 use super::settings_page::SettingsPage;
@@ -87,6 +88,9 @@ pub struct Shell {
     mascot_wake: Option<Task<()>>,
     /// 因为收起面板而存下了内容，正在刘海里说一声。
     pub(super) announced: bool,
+    /// 探头时右侧的笔记标题，和展开时正飞向标签的那个。
+    pub(super) headline: Option<Headline>,
+    pub(super) flight: Option<Flight>,
     pub(super) saved: Saved,
     /// XHot 头顶正冒着的「已保存」。
     pub(super) puff: Option<Puff>,
@@ -220,6 +224,8 @@ impl Shell {
             mascot_moved: now,
             mascot_wake: None,
             announced: false,
+            headline: None,
+            flight: None,
             saved: Saved::Yes,
             puff: None,
             puffed: None,
@@ -507,6 +513,7 @@ impl Shell {
                 self.page = Page::Notes;
                 self.slide = Spring::new(0.);
             }
+            self.launch_headline(cx);
             self.toast_seen(cx);
             self.check_shelf(cx);
         }
@@ -527,6 +534,7 @@ impl Shell {
         if self.notch.is_peeking() && !peeking {
             self.advance_mascot();
             self.mascot.glance();
+            self.start_headline();
         }
         if self.notch.is_moving() {
             cx.notify();
@@ -595,6 +603,7 @@ impl Shell {
             }
         }
         self.advance_mascot();
+        let rolling = self.tick_headline(elapsed, window, cx);
         if let Some((from, since)) = self.theme_shift {
             let t = (since.elapsed().as_secs_f32() / THEME_SHIFT).min(1.);
             self.theme = from.blend(&self.target, t);
@@ -624,6 +633,7 @@ impl Shell {
             || self.shelf.is_moving()
             || self.toast.as_ref().is_some_and(Toast::is_moving)
             || self.puff.is_some()
+            || rolling
             || sees_mascot && self.mascot.is_moving()
             || self.theme_shift.is_some()
             || self.sun_moon.is_moving() && self.page == Page::Settings;
@@ -844,6 +854,12 @@ impl Render for Shell {
                         ),
                 )
             })
+            .children(self.render_headline(
+                fill,
+                blend(fill, theme.text, 0.07 * content),
+                window,
+                cx,
+            ))
     }
 }
 

@@ -1,6 +1,8 @@
 //! 面板里的完整流程。用假的鼠标和临时目录，不碰用户的废纸篓、全局快捷键和登录项。
 
+use std::cell::Cell;
 use std::fs;
+use std::rc::Rc;
 
 use gpui::{
     Entity, Modifiers, Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase,
@@ -15,16 +17,25 @@ use super::writing::SAVE_RETRY;
 use super::writing::{Failure, POLL, Saved, file_of};
 use super::*;
 use crate::notch::cover::Cover;
-use crate::notch::{Mouse, Screen};
+use crate::notch::{Cursor, Mouse, Screen};
 use crate::notes::NoteId;
 use crate::settings::PanelSize;
 use crate::shelf::Shelf;
 
-struct Nobody;
+/// 鼠标停在哪，没有就是不在屏幕上。
+#[derive(Clone, Default)]
+struct Nobody(Rc<Cell<Option<(f32, f32)>>>);
 
 impl Eyes for Nobody {
     fn mouse(&mut self) -> Mouse {
-        Mouse::default()
+        let at = self.0.get().map(|at| Cursor {
+            screen: "屏".into(),
+            at,
+        });
+        Mouse {
+            at,
+            ..Mouse::default()
+        }
     }
 
     fn screens(&mut self) -> Vec<Screen> {
@@ -46,6 +57,7 @@ impl Eyes for Nobody {
 struct Bench {
     root: PathBuf,
     shell: Entity<Shell>,
+    mouse: Nobody,
 }
 
 impl Drop for Bench {
@@ -82,10 +94,11 @@ impl Bench {
         prepare(&root, &mut settings);
         cx.update(bind_keys);
         let (calls, _) = mpsc::unbounded();
-        let (shell, cx) = cx.add_window_view(|window, cx| {
-            Shell::new(folders, settings, Box::new(Nobody), calls, window, cx)
-        });
-        (Self { root, shell }, cx)
+        let mouse = Nobody::default();
+        let eyes = Box::new(mouse.clone());
+        let (shell, cx) =
+            cx.add_window_view(|window, cx| Shell::new(folders, settings, eyes, calls, window, cx));
+        (Self { root, shell, mouse }, cx)
     }
 
     /// 展开并点进去，把动画走完。
@@ -1063,4 +1076,97 @@ fn list_buttons_make_lists(cx: &mut TestAppContext) {
         click_on(button, cx);
         assert_eq!(bench.shown(cx), "买菜", "再点一次取消");
     }
+}
+
+/// 鼠标移到 `at`，过 `seconds` 秒，刘海的动画走 `steps` 步。
+fn hover(
+    bench: &Bench,
+    at: Option<(f32, f32)>,
+    seconds: f32,
+    steps: usize,
+    cx: &mut VisualTestContext,
+) {
+    bench.mouse.0.set(at);
+    bench.shell.update_in(cx, |shell, window, cx| {
+        shell.watched -= std::time::Duration::from_secs_f32(seconds);
+        shell.watch(window, cx);
+        for _ in 0..steps {
+            shell.notch.tick(0.01);
+        }
+        cx.notify();
+    });
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn the_title_in_the_notch_lands_on_the_open_tab(cx: &mut TestAppContext) {
+    let top = Some((720., 10.));
+    for (at, titles) in [
+        ["买菜", "周报"],
+        ["甲", "一个特别特别长的标题刘海里和标签上都放不下"],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (bench, cx) = Bench::new(&format!("headline-{at}"), cx);
+        bench.fill(&titles, cx);
+        hover(&bench, None, 1., 200, cx);
+        assert!(cx.debug_bounds("headline").is_none(), "平时不出现");
+
+        hover(&bench, top, 0.01, 200, cx);
+        let start = cx.debug_bounds("headline").expect("探头时看得见");
+        bench.shell.read_with(cx, |shell, _| {
+            assert!(!shell.is_open() && shell.headline.is_some());
+        });
+
+        // 面板从来没画过，也知道往哪飞。
+        hover(&bench, top, 0.2, 1, cx);
+        assert!(bench.shell.read_with(cx, |shell, _| shell.is_open()));
+        let near = |a: Pixels, b: Pixels, slack: f32| (a - b).abs() < px(slack);
+        let first = cx.debug_bounds("headline").unwrap();
+        assert!(near(first.left(), start.left(), 12.), "从原处起飞");
+
+        // 快落地时和标签上的标题重合，换过去才看不出来。
+        bench.shell.update(cx, |shell, cx| {
+            while shell.notch.reveal() < 1. {
+                shell.notch.tick(0.002);
+            }
+            assert!(shell.notch.is_moving());
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let (flying, tab) = (
+            cx.debug_bounds("headline").unwrap(),
+            cx.debug_bounds("active-title").unwrap(),
+        );
+        assert!(near(flying.left(), tab.left(), 0.6), "{flying:?} {tab:?}");
+        assert!(near(flying.top(), tab.top(), 0.6), "{flying:?} {tab:?}");
+        assert!(near(flying.right(), tab.right(), 0.6), "{flying:?} {tab:?}");
+
+        hover(&bench, top, 0.01, 200, cx);
+        assert!(cx.debug_bounds("headline").is_none(), "落地后由标签自己画");
+        bench
+            .shell
+            .read_with(cx, |shell, _| assert!(shell.flight.is_none()));
+    }
+}
+
+#[gpui::test]
+fn closing_on_the_way_gives_the_title_back(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("headline-back", cx);
+    bench.fill(&["买菜"], cx);
+    hover(&bench, None, 1., 200, cx);
+    hover(&bench, Some((720., 10.)), 0.01, 200, cx);
+    hover(&bench, Some((720., 10.)), 0.2, 5, cx);
+    bench.shell.update_in(cx, |shell, window, cx| {
+        assert!(shell.flight.is_some());
+        shell.dismiss_panel(window, cx);
+    });
+    cx.run_until_parked();
+    bench.shell.read_with(cx, |shell, _| {
+        assert!(!shell.is_open() && shell.flight.is_none() && shell.headline.is_none());
+    });
+    // 用快捷键直接展开时没有标题可飞。
+    bench.open(cx);
+    assert!(cx.debug_bounds("headline").is_none());
 }

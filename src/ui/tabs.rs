@@ -39,7 +39,9 @@ const TOP: f32 = HEIGHT - TAB;
 const CORNER: f32 = 8.;
 /// 当前标签底部两侧的反向圆角。
 const FOOT: f32 = 10.;
-const TEXT: f32 = 14.;
+pub const TEXT: f32 = 14.;
+/// 标题一行多高。
+pub const LINE: f32 = 20.;
 /// 标题左边、右边留多少；有 × 时右边留得多些。
 const LEFT: f32 = 12.;
 const RIGHT: f32 = 10.;
@@ -95,6 +97,32 @@ pub enum TabEvent {
 
 /// 要把标签拖成文件时，存好最新内容并给出它的路径。空笔记没有文件。
 pub type FileOf = Box<dyn Fn(NoteId, &mut App) -> Option<PathBuf>>;
+
+/// 标题在窗口里的位置：左上角，和最多能露出多宽。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TitleSpot {
+    pub left: f32,
+    pub top: f32,
+    pub room: f32,
+}
+
+/// 标题排成一行有多宽。
+pub fn text_width(text: SharedString, size: f32, window: &Window) -> f32 {
+    let mut font = font(FONT);
+    font.weight = FontWeight::MEDIUM;
+    let run = TextRun {
+        len: text.len(),
+        font,
+        color: gpui::black(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let line = window
+        .text_system()
+        .shape_line(text, px(size), &[run], None);
+    f32::from(line.width()).ceil()
+}
 
 /// 屏幕上的一个标签，包括正在缩回去的。
 struct Slot {
@@ -198,6 +226,8 @@ pub struct TabBar {
     rename: Option<Rename>,
     drag: Option<Drag>,
     landing: Option<Landing>,
+    /// 当前标签的标题正从刘海里飞过来，先空着；里面是其余的东西浮现了多少。
+    lent: Option<f32>,
 }
 
 impl EventEmitter<TabEvent> for TabBar {}
@@ -227,6 +257,7 @@ impl TabBar {
             rename: None,
             drag: None,
             landing: None,
+            lent: None,
         }
     }
 
@@ -306,6 +337,38 @@ impl TabBar {
 
     pub fn is_busy(&self) -> bool {
         self.menu.is_some() || self.rename.is_some() || self.drag.is_some()
+    }
+
+    pub fn lend_title(&mut self, lent: Option<f32>, cx: &mut Context<Self>) {
+        if self.lent != lent {
+            self.lent = lent;
+            cx.notify();
+        }
+    }
+
+    /// 除了当前标签的标题，其余的有多清楚。
+    fn others(&self) -> f32 {
+        self.lent.unwrap_or(1.)
+    }
+
+    /// 当前标签的标题该在哪。`bar` 是标签栏在窗口里的位置：展开时它可能还没画过，先照着摆好。
+    pub fn title_spot(&mut self, bar: Bounds<Pixels>, window: &Window) -> Option<TitleSpot> {
+        if self.bar.size.width != bar.size.width {
+            self.bar = bar;
+            self.snap = true;
+            self.reveal.get_or_insert(self.active);
+            self.measure(window);
+            self.arrange();
+        }
+        let slot = self.slot(self.active)?;
+        let left = self.screen_x(slot) + LEFT;
+        let narrow = ((slot.natural() - slot.width.value) / SQUEEZE).clamp(0., 1.);
+        let (room, _) = title_room(slot.width.value, narrow, 1.);
+        Some(TitleSpot {
+            left: f32::from(bar.left()) + left,
+            top: f32::from(bar.top()) + TOP + 4.,
+            room: room.min(self.view.right - left).max(0.),
+        })
     }
 
     fn slot(&self, id: NoteId) -> Option<&Slot> {
@@ -530,20 +593,7 @@ impl TabBar {
                 } else {
                     slot.title.clone()
                 };
-                let mut font = font(FONT);
-                font.weight = FontWeight::MEDIUM;
-                let run = TextRun {
-                    len: text.len(),
-                    font,
-                    color: gpui::black(),
-                    background_color: None,
-                    underline: None,
-                    strikethrough: None,
-                };
-                let line = window
-                    .text_system()
-                    .shape_line(text, px(TEXT), &[run], None);
-                f32::from(line.width()).ceil()
+                text_width(text, TEXT, window)
             });
         }
     }
@@ -715,11 +765,7 @@ impl TabBar {
         } else {
             0.
         };
-        let mix = |wide: f32, tight: f32| wide + (tight - wide) * narrow;
-        let gap = mix(CLOSE_GAP.0, CLOSE_GAP_NARROW.0);
-        let edge = mix(CLOSE_GAP.1, CLOSE_GAP_NARROW.1);
-        let right = RIGHT + (gap + CLOSE + edge - RIGHT) * closable;
-        let room = (width - LEFT - right).max(0.);
+        let (room, edge) = title_room(width, narrow, closable);
         let cut = slot.text_width.is_some_and(|text| text > room);
         let color = match (active, slot.title.is_empty()) {
             (true, _) => theme.accent,
@@ -734,10 +780,14 @@ impl TabBar {
             .left(px(LEFT))
             .top(px(4.))
             .w(px(room))
-            .h(px(20.))
+            .h(px(LINE))
             .overflow_hidden()
             .whitespace_nowrap()
             .text_color(color.opacity(strength))
+            .when(active, |title| {
+                title.debug_selector(|| "active-title".into())
+            })
+            .when(active && self.lent.is_some(), |title| title.invisible())
             .child(self.label(slot))
             .when(cut, |title| {
                 title.child(
@@ -763,7 +813,7 @@ impl TabBar {
             .w(px(width))
             .h(px(TAB))
             // 长出和缩回时，内容跟着淡入淡出。
-            .opacity((width / layout::MIN).min(1.))
+            .opacity((width / layout::MIN).min(1.) * if active { 1. } else { self.others() })
             .when(active, |tab| {
                 tab.child(
                     canvas(
@@ -804,7 +854,7 @@ impl TabBar {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .opacity(closable * strength)
+                        .opacity(closable * strength * self.others())
                         .aria_label(texts(self.lang).close_tab)
                         .child(icon(icons::CLOSE, 12., theme.text.opacity(0.65)))
                         // 按在 × 上不该开始拖标签。
@@ -877,7 +927,7 @@ impl TabBar {
         shown.sort_by(|a, b| a.x.value.total_cmp(&b.x.value));
         let line = |(at, slot): (usize, &&Slot)| {
             let next = shown.get(at + 1).map_or(1., |next| quiet(next));
-            let alpha = quiet(slot).min(next);
+            let alpha = quiet(slot).min(next) * self.others();
             (alpha > 0.).then(|| {
                 let x = self.screen_x(slot) + slot.width.value - self.view.left;
                 div()
@@ -1073,6 +1123,7 @@ impl Render for TabBar {
                         .left(px(self.plus.value))
                         .top(px(TOP + 1.))
                         .size(px(PLUS))
+                        .opacity(self.others())
                         .flex()
                         .items_center()
                         .justify_center()
@@ -1084,6 +1135,15 @@ impl Render for TabBar {
             .children(self.render_landing())
             .children(self.menu.as_ref().map(|open| open.menu.clone()))
     }
+}
+
+/// 标题能占多宽，和 × 离右边多远。`narrow` 是压窄的程度，`closable` 是 × 露出的程度。
+fn title_room(width: f32, narrow: f32, closable: f32) -> (f32, f32) {
+    let mix = |wide: f32, tight: f32| wide + (tight - wide) * narrow;
+    let gap = mix(CLOSE_GAP.0, CLOSE_GAP_NARROW.0);
+    let edge = mix(CLOSE_GAP.1, CLOSE_GAP_NARROW.1);
+    let right = RIGHT + (gap + CLOSE + edge - RIGHT) * closable;
+    ((width - LEFT - right).max(0.), edge)
 }
 
 /// 悬停的底色和涟漪都在这一块里。底部让开一点，不和正文粘在一起。
