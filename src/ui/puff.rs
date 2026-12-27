@@ -1,5 +1,5 @@
 //! 存好之后，XHot 头顶冒出的「已保存」：边上升边变淡，走完就没了。
-//! 隔一阵才冒一次，不然写一会儿就要点几十次头。
+//! 隔几秒才冒一次，不然写写停停就一直在点头。
 
 use std::time::Duration;
 
@@ -8,7 +8,7 @@ use gpui::{App, Context, div, prelude::*, px};
 use super::shell::{Page, Shell};
 
 /// 两次之间至少隔这么久，从上一次冒字开始算。
-pub(super) const APART: Duration = Duration::from_secs(30);
+pub(super) const APART: Duration = Duration::from_millis(3500);
 /// 从冒出到消失，秒。
 const LIFE: f32 = 1.4;
 /// 上升多高。

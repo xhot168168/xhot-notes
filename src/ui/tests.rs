@@ -870,7 +870,7 @@ fn let_puff_go(bench: &Bench, cx: &mut VisualTestContext) {
 }
 
 #[gpui::test]
-fn saving_is_shown_at_most_every_half_minute(cx: &mut TestAppContext) {
+fn saving_is_shown_now_and_then(cx: &mut TestAppContext) {
     let (bench, cx) = Bench::new("puff", cx);
     let ids = bench.fill(&["甲", "乙"], cx);
     bench.open(cx);
@@ -880,27 +880,27 @@ fn saving_is_shown_at_most_every_half_minute(cx: &mut TestAppContext) {
     assert!(is_puffing(&bench, cx));
     let_puff_go(&bench, cx);
 
-    // 半分钟里不管怎么存、切不切标签，都不再冒。
-    wait(14_000, cx);
+    // 3.5 秒里不管怎么存、切不切标签，都不再冒。
+    wait(1_000, cx);
     bench.write("乙\n二", cx);
     bench.shell.update(cx, |shell, cx| {
         shell.on_tab(&TabEvent::Activate(ids[0]), cx);
     });
     assert_eq!(read(bench.note("乙.md")), "乙\n二");
     assert!(!is_puffing(&bench, cx));
-    wait(14_000, cx);
+    wait(1_500, cx);
     bench.write("甲\n三", cx);
     wait(510, cx);
     assert_eq!(read(bench.note("甲.md")), "甲\n三");
     assert!(!is_puffing(&bench, cx));
 
-    wait(5_000, cx);
+    wait(1_000, cx);
     assert!(!is_puffing(&bench, cx), "没冒的不攒着补");
     bench.save(cx);
     assert!(!is_puffing(&bench, cx), "没有新内容");
     bench.write("甲\n四", cx);
     wait(510, cx);
-    assert!(is_puffing(&bench, cx), "过了半分钟又能冒");
+    assert!(is_puffing(&bench, cx), "过了 3.5 秒又能冒");
 }
 
 #[gpui::test]
@@ -957,7 +957,7 @@ fn trouble_shows_at_once_and_leaves_once_saved(cx: &mut TestAppContext) {
     assert_eq!(read(bench.note("甲.md")), "甲\n二");
     assert_eq!(mood(cx), Mood::Calm);
     assert!(cx.debug_bounds("trouble").is_none());
-    assert!(!is_puffing(&bench, cx), "恢复不用等，冒字还得等");
+    assert!(is_puffing(&bench, cx), "存上了说一声");
 }
 
 #[gpui::test]
