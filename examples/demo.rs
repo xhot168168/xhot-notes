@@ -4,8 +4,8 @@
 //!
 //! 环境变量 `XHOT_NOTES_DEMO` 换一段：不设是刘海的唤起规则，`panel` 是面板里的各个页面，
 //! `small` 是小号面板，`peek` 是探头，`shelf` 是暂存架，`save`、`save-small`、
-//! `save-shelf`、`save-undo` 是存好后冒出的「已保存」，`memory` 和
-//! `rest` 用来量内存。
+//! `save-shelf`、`save-undo` 是存好后冒出的「已保存」，`memory`、`rest` 和
+//! `typing` 用来量内存。
 //!
 //! 到了值得看的时刻打印「看 名字」，配合截图脚本用。数据放在临时目录。
 //! 默认不真的拿走键盘；加上 `keyboard` 才拿，自动构建的机器上总是拿。
@@ -44,6 +44,8 @@ enum Do {
     Go(Page),
     Keys(&'static str),
     Type(&'static str),
+    /// 一个字一个字地写，每个字隔几秒。
+    Write(&'static str, f32),
     /// 点面板里的一处，从面板左上角算起。
     Press(f32, f32),
     /// 触控板在正文上滑一段，不松手。
@@ -268,6 +270,21 @@ const REST: Script = &[
     (Type("一"), 14., "打字后停着"),
 ];
 
+/// 不停地打字，再停下来，看内存怎么变。
+const TYPING: Script = &[
+    (Set(light), 0., ""),
+    (Move(0., 500.), 1., ""),
+    (Toggle, 5., "展开"),
+    (
+        Write(
+            "持续输入一会儿看看内存怎么变一边写一边存每个字隔零点二秒大概写上十秒左右再停下来等着它慢慢降回去",
+            0.2,
+        ),
+        8.,
+        "打字后停着",
+    ),
+];
+
 /// 量内存用：每个阶段都停得够久。
 const MEMORY: Script = &[
     (Move(0., 500.), 3., "收着"),
@@ -346,6 +363,15 @@ fn strike(key: Keystroke, cx: &mut AsyncApp) {
     let _ = cx.update_window(window, |_, window, cx| window.dispatch_keystroke(key, cx));
 }
 
+fn write(text: &str, cx: &mut AsyncApp) {
+    let key = Keystroke {
+        key: text.into(),
+        key_char: Some(text.into()),
+        ..Default::default()
+    };
+    strike(key, cx);
+}
+
 fn inside(x: f32, y: f32) -> Point<Pixels> {
     point(px(MARGIN.0 + x), px(y))
 }
@@ -393,15 +419,10 @@ fn act(world: &RefCell<World>, step: &Do, cx: &mut AsyncApp) {
         }
         Type(text) => {
             drop(world);
-            strike(
-                Keystroke {
-                    key: text.into(),
-                    key_char: Some(text.into()),
-                    ..Default::default()
-                },
-                cx,
-            );
+            write(text, cx);
         }
+        // 要隔一会儿写一个字，在外面的循环里做。
+        Write(..) => {}
         Press(x, y) => {
             drop(world);
             let position = inside(x, y);
@@ -517,6 +538,7 @@ fn main() {
         Ok("shelf") => SHELF,
         Ok("memory") => MEMORY,
         Ok("rest") => REST,
+        Ok("typing") => TYPING,
         _ => NOTCH,
     };
     let mut args = std::env::args().skip(1);
@@ -580,6 +602,13 @@ fn main() {
             println!("快捷键：{status:?}");
             for (step, seconds, name) in script {
                 act(&world, step, cx);
+                if let Write(text, every) = step {
+                    for letter in text.split_inclusive(|_| true) {
+                        write(letter, cx);
+                        let pause = Duration::from_secs_f32(*every);
+                        cx.background_executor().timer(pause).await;
+                    }
+                }
                 let pause = Duration::from_secs_f32(*seconds);
                 cx.background_executor().timer(pause).await;
                 if !name.is_empty() {
