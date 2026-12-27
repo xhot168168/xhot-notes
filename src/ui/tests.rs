@@ -16,6 +16,7 @@ use super::*;
 use crate::notch::cover::Cover;
 use crate::notch::{Mouse, Screen};
 use crate::notes::NoteId;
+use crate::settings::PanelSize;
 use crate::shelf::Shelf;
 
 struct Nobody;
@@ -424,6 +425,49 @@ fn language_and_theme_apply_at_once_and_are_saved(cx: &mut TestAppContext) {
         assert_eq!(shell.target, Theme::new(Appearance::Dark, Accent::Orange));
         assert_eq!(&Settings::load(&bench.root), shell.settings());
     });
+}
+
+/// 点一下有 `debug_selector` 的控件。
+fn click_on(name: &'static str, cx: &mut VisualTestContext) {
+    let area = cx
+        .debug_bounds(name)
+        .unwrap_or_else(|| panic!("没有画出 {name}"));
+    cx.simulate_click(area.center(), Modifiers::none());
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn choices_with_the_same_word_do_not_move_together(cx: &mut TestAppContext) {
+    let texts = crate::i18n::texts(Lang::Zh);
+    assert_eq!(Lang::Zh.name(), texts.sizes[1], "两组里都有「中」");
+    let (bench, cx) = Bench::new("same-word", cx);
+    bench.open(cx);
+    bench.change(cx, |settings| settings.panel = PanelSize::Small);
+    cx.simulate_keystrokes(&main_key(","));
+    bench.settle(cx);
+    let now = |cx: &mut VisualTestContext| {
+        bench
+            .shell
+            .read_with(cx, |shell, _| shell.settings().clone())
+    };
+
+    let before = now(cx);
+    click_on("panel-1", cx);
+    let medium = Settings {
+        panel: PanelSize::Medium,
+        ..before.clone()
+    };
+    assert_eq!(now(cx), medium, "只有尺寸变");
+
+    bench.change(cx, |settings| settings.panel = PanelSize::Small);
+    click_on("lang-0", cx);
+    assert_eq!(now(cx), before, "点语言不动尺寸");
+    click_on("lang-1", cx);
+    let english = Settings {
+        lang: Some(Lang::En),
+        ..before
+    };
+    assert_eq!(now(cx), english, "只有语言变");
 }
 
 #[gpui::test]

@@ -110,8 +110,10 @@ impl Shell {
         let texts = self.texts();
         let settings = self.settings();
 
-        let lang = segments(theme).children(Lang::ALL.map(|lang| {
-            segment(lang.name(), lang.name(), lang == self.lang(), theme)
+        let langs = Lang::ALL.into_iter().enumerate();
+        let lang = segments(theme).children(langs.map(|(at, lang)| {
+            segment(("lang", at), lang.name(), lang == self.lang(), theme)
+                .debug_selector(|| format!("lang-{at}"))
                 .on_click(Self::set(cx, move |it| it.lang = Some(lang)))
         }));
         let summon = [
@@ -119,14 +121,16 @@ impl Shell {
             (Summon::Click, texts.on_click),
             (Summon::Manual, texts.on_demand),
         ];
-        let summon = segments(theme).children(summon.map(|(summon, name)| {
-            segment(name, name, summon == settings.summon, theme)
+        let summon = summon.into_iter().enumerate();
+        let summon = segments(theme).children(summon.map(|(at, (summon, name))| {
+            segment(("summon", at), name, summon == settings.summon, theme)
                 .on_click(Self::set(cx, move |it| it.summon = summon))
         }));
         let sizes = [PanelSize::Small, PanelSize::Medium, PanelSize::Large];
-        let sizes = sizes.into_iter().zip(texts.sizes);
-        let sizes = segments(theme).children(sizes.map(|(size, name)| {
-            segment(name, name, size == settings.panel, theme)
+        let sizes = sizes.into_iter().zip(texts.sizes).enumerate();
+        let sizes = segments(theme).children(sizes.map(|(at, (size, name))| {
+            segment(("panel", at), name, size == settings.panel, theme)
+                .debug_selector(|| format!("panel-{at}"))
                 .on_click(Self::set(cx, move |it| it.panel = size))
         }));
         let drawn = settings.drawn_notch;
