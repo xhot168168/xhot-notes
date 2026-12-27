@@ -26,7 +26,7 @@ pub enum Status {
 }
 
 pub struct Hotkey {
-    /// 系统不给用时是空的，其他唤起方式照常。
+    /// 第一次设快捷键时才向系统要；系统不给用时是空的，其他唤起方式照常。
     manager: Option<GlobalHotKeyManager>,
     current: Option<HotKey>,
     status: Status,
@@ -40,11 +40,8 @@ impl Hotkey {
                 pressed();
             }
         }));
-        let manager = GlobalHotKeyManager::new()
-            .inspect_err(|error| eprintln!("用不了全局快捷键：{error}"))
-            .ok();
         Self {
-            manager,
+            manager: None,
             current: None,
             status: Status::Off,
         }
@@ -69,6 +66,11 @@ impl Hotkey {
         let Some(hotkey) = parse(keys) else {
             return Status::Invalid;
         };
+        if self.manager.is_none() {
+            self.manager = GlobalHotKeyManager::new()
+                .inspect_err(|error| eprintln!("用不了全局快捷键：{error}"))
+                .ok();
+        }
         let Some(manager) = &self.manager else {
             return Status::Failed;
         };
@@ -111,6 +113,17 @@ mod tests {
     fn default_combination_is_valid() {
         let hotkey = parse(DEFAULT).unwrap();
         assert_eq!(hotkey.key, Code::KeyN);
+    }
+
+    /// 几个线程同时初始化系统的快捷键模块会崩，测试里的面板都不设快捷键，靠这条避开。
+    #[test]
+    fn the_system_is_left_alone_until_a_hotkey_is_set() {
+        let mut hotkey = Hotkey::new(|| {});
+        hotkey.set(None);
+        assert_eq!(hotkey.status(), Status::Off);
+        hotkey.set(Some("KeyN"));
+        assert_eq!(hotkey.status(), Status::Invalid);
+        assert!(hotkey.manager.is_none());
     }
 
     #[test]
