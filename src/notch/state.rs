@@ -1,0 +1,789 @@
+//! 刘海此刻的全部状态：在哪块屏、多大、开没开。看一眼外面，决定要对窗口做什么。
+//! 不碰系统接口，也不知道面板里是什么，所以规则都能测试。
+
+use std::time::Duration;
+
+use super::cover::Cover;
+use super::motion::{CLOSE, OPEN, Spring};
+use super::shape::Outline;
+use super::trigger::{DWELL, EDGE_DWELL, Phase, Seen, Trigger};
+use super::{Cursor, DRAWN, Eyes, MARGIN, Order, Screen};
+use crate::settings::{Settings, Summon};
+
+/// 鼠标在附近活动时多久看一次；其余时候放慢，几乎不占用。
+const WATCHFUL: Duration = Duration::from_millis(16);
+const IDLE: Duration = Duration::from_millis(100);
+/// 离形状多近算「附近」。
+const NEAR: f32 = 200.;
+/// 鼠标停多久不动就放慢，秒。
+const STILL: f32 = 0.5;
+/// 多久重新看一次显示器和刘海底下的窗口，秒。
+const CHECK: f32 = 1.;
+/// 鼠标探头时变宽多少。
+const PEEK: (f32, f32) = (64., 2.);
+/// 缩成细边时多高。
+const EDGE: f32 = 4.;
+/// 展开后鼠标出界多远仍算在上面，免得擦边就收。
+const OPEN_SLACK: f32 = 10.;
+/// 拖着文件离多近就展开。
+const FILES_SLACK: f32 = 40.;
+
+/// 收起时是什么样子。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Look {
+    Full,
+    /// 底下的窗口最大化了，缩成贴顶细边。
+    Edge,
+    /// 完全不见，也不理会鼠标，只能用快捷键或托盘打开。
+    Gone,
+}
+
+pub struct Notch {
+    settings: Settings,
+    trigger: Trigger,
+    screens: Vec<Screen>,
+    /// 现在在哪块屏上。
+    screen: Option<Screen>,
+    cover: Cover,
+    since_check: f32,
+
+    clicks: Option<u32>,
+    /// 在形状上按下鼠标，还没松开。
+    holding: bool,
+    cursor: Option<Cursor>,
+    still: f32,
+
+    /// 已经下达过的，没变就不重复下达。
+    pass_through: bool,
+    shown: bool,
+    orders: Vec<Order>,
+
+    width: Spring,
+    height: Spring,
+    /// 0 是黑色的刘海，1 是主题底色的面板。
+    reveal: Spring,
+}
+
+impl Notch {
+    pub fn new(settings: Settings) -> Self {
+        Self {
+            settings,
+            trigger: Trigger::default(),
+            screens: Vec::new(),
+            screen: None,
+            cover: Cover::Clear,
+            since_check: CHECK,
+            clicks: None,
+            holding: false,
+            cursor: None,
+            still: 0.,
+            pass_through: true,
+            shown: true,
+            orders: Vec::new(),
+            width: Spring::new(0.),
+            height: Spring::new(0.),
+            reveal: Spring::new(0.),
+        }
+    }
+
+    /// 能装下面板和四周一圈的窗口。
+    pub fn window_size(settings: &Settings) -> (f32, f32) {
+        let (width, height) = settings.panel.size();
+        (width + MARGIN.0 * 2., height + MARGIN.1)
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.trigger.is_open()
+    }
+
+    /// 开始编辑了：键盘归面板，移开也不收。
+    pub fn is_engaged(&self) -> bool {
+        self.trigger.is_engaged()
+    }
+
+    pub fn screens(&self) -> &[Screen] {
+        &self.screens
+    }
+
+    /// 展开后内容要让开顶部多高：真刘海会挡住那一条。
+    pub fn top_inset(&self) -> f32 {
+        self.screen.as_ref().map_or(DRAWN, |s| s.size_of_notch()).1
+    }
+
+    pub fn is_moving(&self) -> bool {
+        self.width.is_moving() || self.height.is_moving() || self.reveal.is_moving()
+    }
+
+    /// 0 是黑色的刘海，1 是完全展开的面板。
+    pub fn reveal(&self) -> f32 {
+        self.reveal.value.clamp(0., 1.)
+    }
+
+    pub fn outline(&self) -> Outline {
+        let reveal = self.reveal();
+        Outline {
+            width: self.width.value,
+            height: self.height.value.max(0.),
+            ear: 6. + 6. * reveal,
+            corner: 10. + 14. * reveal,
+        }
+    }
+
+    pub fn take_orders(&mut self) -> Vec<Order> {
+        std::mem::take(&mut self.orders)
+    }
+
+    /// 看一眼外面，决定展开还是收回。`busy` 是组字、开着菜单等，`dragging` 是界面里正拖着东西。
+    /// 返回多久以后再看。
+    pub fn watch(
+        &mut self,
+        eyes: &mut dyn Eyes,
+        elapsed: f32,
+        busy: bool,
+        dragging: bool,
+    ) -> Duration {
+        let was_open = self.is_open();
+        let mouse = eyes.mouse();
+        self.since_check += elapsed;
+        let due = self.since_check >= CHECK;
+        if due {
+            self.since_check = 0.;
+            self.see_screens(eyes.screens());
+        }
+        let moved = self.follow(mouse.at.as_ref());
+        if (due || moved)
+            && let Some(screen) = &self.screen
+        {
+            let drawn = screen.notch.is_none() && self.settings.drawn_notch;
+            self.cover = if drawn {
+                eyes.cover(screen)
+            } else {
+                Cover::Clear
+            };
+        }
+
+        self.still = if mouse.at == self.cursor {
+            self.still + elapsed
+        } else {
+            0.
+        };
+        self.cursor = mouse.at;
+
+        let on = self.is_within(0.);
+        let clicked = self
+            .clicks
+            .replace(mouse.clicks)
+            .is_some_and(|clicks| clicks != mouse.clicks);
+        if clicked {
+            self.holding = on;
+        }
+        self.holding &= mouse.pressed;
+        let held_elsewhere = mouse.pressed && !self.holding;
+        // 面板没开时，界面里不会有自己的拖动，只可能是别处拖来的文件。
+        let files = held_elsewhere && mouse.files || dragging && !self.is_open();
+        let slack = if files {
+            FILES_SLACK
+        } else if self.is_open() {
+            OPEN_SLACK
+        } else {
+            0.
+        };
+        let over = self.is_within(slack);
+        let busy = busy || dragging;
+        let look = self.look();
+        let summon = self.summon();
+        let seen = Seen {
+            over,
+            busy,
+            passing: held_elsewhere,
+            files,
+        };
+        let dwell = if look == Look::Edge && !files {
+            EDGE_DWELL
+        } else {
+            DWELL
+        };
+        self.trigger.advance(elapsed, seen, summon, dwell);
+
+        // 细边底下是浏览器标签，悬停模式下点它是想点标签。
+        let yields = look == Look::Edge && summon == Summon::Hover && !self.is_open();
+        if clicked {
+            if !on {
+                self.trigger.dismiss(busy);
+            } else if yields {
+                self.trigger.close();
+            } else {
+                self.press(summon);
+            }
+        }
+
+        // 只有鼠标在形状上时窗口才接鼠标，四周的透明部分不挡底下的东西。
+        let touchable = match self.trigger.phase() {
+            Phase::Open => on || self.holding,
+            // 按着鼠标过来的也接：系统只把拖动告诉接鼠标的窗口，Windows 靠它认出文件。
+            Phase::Resting => on && held_elsewhere && summon != Summon::Manual,
+            Phase::Peeking => on && !yields,
+        };
+        if self.pass_through == touchable {
+            self.pass_through = !touchable;
+            self.orders.push(Order::PassThrough(!touchable));
+        }
+        self.settle(was_open);
+
+        let phase = self.trigger.phase();
+        let waiting = phase == Phase::Peeking && summon == Summon::Hover
+            || phase == Phase::Open && !over && !busy && !self.is_engaged();
+        let active = self.still < STILL && self.is_within(NEAR);
+        if self.is_moving() || waiting || active {
+            WATCHFUL
+        } else {
+            IDLE
+        }
+    }
+
+    /// 下次看的时候一并重看显示器，不等到点。
+    pub fn check_soon(&mut self) {
+        self.since_check = CHECK;
+    }
+
+    /// 面板里按下了鼠标。界面收到点击就直接说，比等下次看鼠标快一拍。
+    pub fn press_inside(&mut self) {
+        let was_open = self.is_open();
+        if self.is_open() {
+            self.press(self.settings.summon);
+        }
+        self.settle(was_open);
+    }
+
+    /// 快捷键或托盘。`has_keyboard` 是键盘现在归不归面板。
+    pub fn toggle(&mut self, busy: bool, has_keyboard: bool) {
+        let was_open = self.is_open();
+        self.trigger.toggle(busy, has_keyboard);
+        if self.is_open() {
+            self.orders.push(Order::TakeKeyboard);
+        }
+        self.settle(was_open);
+    }
+
+    pub fn dismiss(&mut self, busy: bool) {
+        let was_open = self.is_open();
+        self.trigger.dismiss(busy);
+        self.settle(was_open);
+    }
+
+    pub fn set_settings(&mut self, settings: Settings) {
+        let was_open = self.is_open();
+        self.settings = settings;
+        self.place();
+        self.check_soon();
+        self.settle(was_open);
+    }
+
+    /// 动画走 `elapsed` 秒。
+    pub fn tick(&mut self, elapsed: f32) {
+        let feel = if self.trigger.phase() == Phase::Resting {
+            CLOSE
+        } else {
+            OPEN
+        };
+        self.width.advance(elapsed, feel, 300.);
+        self.height.advance(elapsed, feel, 300.);
+        self.reveal.advance(elapsed, feel, 1.);
+    }
+
+    fn press(&mut self, summon: Summon) {
+        self.trigger.press(summon);
+        // 编辑途中用户可能切去过别的程序，点回来要再拿一次键盘。
+        if self.is_engaged() {
+            self.orders.push(Order::TakeKeyboard);
+        }
+    }
+
+    /// 状态变过之后：形状朝新目标动，窗口该显示就显示，收起了就还键盘。
+    fn settle(&mut self, was_open: bool) {
+        let rest = self.resting_size();
+        let (width, height) = match self.trigger.phase() {
+            Phase::Resting => rest,
+            Phase::Peeking => (rest.0 + PEEK.0, rest.1 + PEEK.1),
+            Phase::Open => self.settings.panel.size(),
+        };
+        self.width.aim(width);
+        self.height.aim(height);
+        self.reveal.aim(if self.is_open() { 1. } else { 0. });
+
+        // 收完才撤走窗口，动画才看得见。
+        let shown = self.look() != Look::Gone || self.is_open() || self.is_moving();
+        if shown != self.shown {
+            self.shown = shown;
+            // 撤走的窗口拿不到键盘，要先显示。
+            let take = |order: &Order| *order == Order::TakeKeyboard;
+            let at = self.orders.iter().position(take);
+            let at = at.unwrap_or(self.orders.len());
+            self.orders.insert(at, Order::Show(shown));
+        }
+        if was_open && !self.is_open() {
+            self.orders.push(Order::ReturnKeyboard);
+        }
+    }
+
+    fn look(&self) -> Look {
+        match &self.screen {
+            Some(screen) if screen.notch.is_some() => Look::Full,
+            Some(_) if self.settings.drawn_notch => match self.cover {
+                Cover::Clear => Look::Full,
+                Cover::Maximized => Look::Edge,
+                Cover::Fullscreen => Look::Gone,
+            },
+            _ => Look::Gone,
+        }
+    }
+
+    /// 看不见的刘海不响应鼠标，否则像是凭空弹出来。
+    fn summon(&self) -> Summon {
+        if self.look() == Look::Gone {
+            Summon::Manual
+        } else {
+            self.settings.summon
+        }
+    }
+
+    fn resting_size(&self) -> (f32, f32) {
+        let (width, height) = self.screen.as_ref().map_or(DRAWN, Screen::size_of_notch);
+        match self.look() {
+            Look::Full => (width, height),
+            Look::Edge => (width, EDGE),
+            Look::Gone => (width, 0.),
+        }
+    }
+
+    fn see_screens(&mut self, screens: Vec<Screen>) {
+        // 切换显示器的途中系统会短暂报告一块都没有。
+        if screens.is_empty() {
+            return;
+        }
+        self.screens = screens;
+        if let Some(current) = &self.screen {
+            self.screen = self.screens.iter().find(|s| s.id == current.id).cloned();
+            if self.screen.is_none() {
+                // 所在的屏幕拔掉了，收起来，接着会换到别的屏幕上。
+                self.trigger.close();
+            }
+        }
+        // 屏幕没变也要重新贴：睡眠或插拔之后系统可能挪过窗口。
+        self.place();
+    }
+
+    /// 收着的时候跟着鼠标换屏幕，或去固定的那块。换了返回 `true`。
+    fn follow(&mut self, cursor: Option<&Cursor>) -> bool {
+        let settled = self.trigger.phase() == Phase::Resting && !self.is_moving();
+        if self.screen.is_some() && !settled {
+            return false;
+        }
+        let find = |id: &str| self.screens.iter().find(|screen| screen.id == id);
+        let fixed = self.settings.display.as_deref().and_then(find);
+        let followed = cursor.and_then(|cursor| find(&cursor.screen));
+        // 鼠标的位置一时读不到时留在原处。
+        let current = self.screen.as_ref().and_then(|screen| find(&screen.id));
+        let primary = self.screens.iter().find(|screen| screen.primary);
+        let fallback = primary.or(self.screens.first());
+        let Some(screen) = fixed.or(followed).or(current).or(fallback).cloned() else {
+            return false;
+        };
+        if self.screen.as_ref().is_some_and(|now| now.id == screen.id) {
+            return false;
+        }
+        // 真刘海本来就在；画的那个从顶边长出来。
+        let (width, height) = screen.size_of_notch();
+        let from = if screen.notch.is_some() { height } else { 0. };
+        self.width = Spring::new(width);
+        self.height = Spring::new(from);
+        self.reveal = Spring::new(0.);
+        self.screen = Some(screen);
+        self.place();
+        true
+    }
+
+    fn place(&mut self) {
+        if let Some(screen) = &self.screen {
+            self.orders.push(Order::Place {
+                screen: screen.id.clone(),
+                size: Self::window_size(&self.settings),
+            });
+        }
+    }
+
+    /// 鼠标在不在形状上，四周放宽 `slack`。
+    fn is_within(&self, slack: f32) -> bool {
+        let (Some(cursor), Some(screen)) = (&self.cursor, &self.screen) else {
+            return false;
+        };
+        let mut outline = self.outline();
+        if self.trigger.phase() == Phase::Resting {
+            // 正在收起的面板不算，否则鼠标还在里面就又展开了。
+            (outline.width, outline.height) = self.resting_size();
+        }
+        cursor.screen == screen.id
+            && outline.contains((cursor.at.0 - screen.size.0 / 2., cursor.at.1), slack)
+    }
+}
+
+impl Screen {
+    fn size_of_notch(&self) -> (f32, f32) {
+        self.notch.unwrap_or(DRAWN)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::notch::Mouse;
+    use crate::settings::PanelSize;
+
+    const REAL: &str = "真刘海";
+    const PLAIN: &str = "外接屏";
+
+    struct World {
+        mouse: Mouse,
+        screens: Vec<Screen>,
+        cover: Cover,
+    }
+
+    impl Eyes for World {
+        fn mouse(&mut self) -> Mouse {
+            self.mouse.clone()
+        }
+        fn screens(&mut self) -> Vec<Screen> {
+            self.screens.clone()
+        }
+        fn cover(&mut self, _: &Screen) -> Cover {
+            self.cover
+        }
+    }
+
+    struct Test {
+        notch: Notch,
+        world: World,
+        busy: bool,
+        orders: Vec<Order>,
+        pause: Duration,
+    }
+
+    fn screen(id: &str, width: f32, notch: Option<(f32, f32)>) -> Screen {
+        Screen {
+            id: id.into(),
+            name: id.into(),
+            size: (width, 1000.),
+            notch,
+            primary: notch.is_none(),
+        }
+    }
+
+    impl Test {
+        /// 鼠标先停在 `on` 这块屏的下方。
+        fn new(on: &str, settings: Settings) -> Self {
+            let mut test = Self {
+                notch: Notch::new(settings),
+                world: World {
+                    mouse: Mouse::default(),
+                    screens: vec![
+                        screen(REAL, 1512., Some((185., 32.))),
+                        screen(PLAIN, 1920., None),
+                    ],
+                    cover: Cover::Clear,
+                },
+                busy: false,
+                orders: Vec::new(),
+                pause: IDLE,
+            };
+            test.at(on, 0., 800.);
+            test.run(1.);
+            test
+        }
+
+        /// `x` 从屏幕正中算起。
+        fn at(&mut self, id: &str, x: f32, y: f32) -> &mut Self {
+            let width = self.world.screens.iter().find(|s| s.id == id).unwrap();
+            self.world.mouse.at = Some(Cursor {
+                screen: id.into(),
+                at: (width.size.0 / 2. + x, y),
+            });
+            self
+        }
+
+        fn run(&mut self, seconds: f32) -> &mut Self {
+            for _ in 0..(seconds * 100.).round() as usize {
+                self.pause = self.notch.watch(&mut self.world, 0.01, self.busy, false);
+                self.notch.tick(0.01);
+                self.orders.extend(self.notch.take_orders());
+            }
+            self
+        }
+
+        /// 快到两次查看之间就按下又松开。
+        fn tap(&mut self) -> &mut Self {
+            self.world.mouse.clicks += 1;
+            self.run(0.01)
+        }
+
+        fn size(&self) -> (f32, f32) {
+            let outline = self.notch.outline();
+            (outline.width, outline.height)
+        }
+
+        fn took(&mut self, order: &Order) -> bool {
+            let found = self.orders.contains(order);
+            self.orders.clear();
+            found
+        }
+
+        fn is_on(&self) -> &str {
+            self.notch.screen.as_ref().map_or("", |s| &s.id)
+        }
+    }
+
+    fn with(change: impl FnOnce(&mut Settings)) -> Settings {
+        let mut settings = Settings::default();
+        change(&mut settings);
+        settings
+    }
+
+    #[test]
+    fn hovering_leaves_the_keyboard_alone_until_a_click() {
+        let mut test = Test::new(REAL, Settings::default());
+        test.at(REAL, 0., 10.).run(1.);
+        assert_eq!(test.size(), PanelSize::Medium.size());
+        assert!(!test.took(&Order::TakeKeyboard));
+        test.at(REAL, 0., 200.).tap();
+        assert!(test.took(&Order::TakeKeyboard));
+        test.at(REAL, 0., 900.).run(2.);
+        assert!(test.notch.is_open(), "编辑中移开不收");
+        test.tap();
+        assert!(!test.notch.is_open());
+        assert!(test.took(&Order::ReturnKeyboard));
+        test.run(1.);
+        assert_eq!(test.size(), (185., 32.));
+    }
+
+    #[test]
+    fn quick_taps_are_not_missed() {
+        let mut test = Test::new(REAL, with(|s| s.summon = Summon::Click));
+        test.at(REAL, 0., 10.);
+        test.tap();
+        assert!(test.notch.is_open() && test.notch.is_engaged());
+    }
+
+    #[test]
+    fn clicks_pass_through_everywhere_but_the_shape() {
+        let mut test = Test::new(REAL, Settings::default());
+        test.at(REAL, 0., 10.).run(1.);
+        assert!(test.took(&Order::PassThrough(false)));
+        let (width, _) = PanelSize::Medium.size();
+        // 就在面板边上：还不收，但已经不挡点击。
+        test.at(REAL, width / 2. + 5., 100.).run(1.);
+        assert!(test.notch.is_open());
+        assert!(test.took(&Order::PassThrough(true)));
+    }
+
+    #[test]
+    fn selecting_text_out_of_the_panel_keeps_the_mouse() {
+        let mut test = Test::new(REAL, Settings::default());
+        test.at(REAL, 0., 10.).run(1.);
+        test.world.mouse.pressed = true;
+        test.at(REAL, 0., 200.).tap();
+        test.orders.clear();
+        test.at(REAL, 0., 900.).run(1.);
+        assert!(!test.took(&Order::PassThrough(true)), "还按着");
+        test.world.mouse.pressed = false;
+        test.run(0.02);
+        assert!(test.notch.is_open());
+        assert!(test.took(&Order::PassThrough(true)));
+    }
+
+    #[test]
+    fn busy_panel_ignores_every_way_to_close() {
+        let mut test = Test::new(REAL, Settings::default());
+        test.notch.toggle(false, false);
+        test.run(1.);
+        test.busy = true;
+        test.tap();
+        test.notch.dismiss(true);
+        test.notch.toggle(true, true);
+        assert!(test.notch.is_open());
+        test.notch.dismiss(false);
+        assert!(!test.notch.is_open());
+    }
+
+    #[test]
+    fn follows_the_mouse_only_while_closed() {
+        let mut test = Test::new(REAL, Settings::default());
+        test.notch.toggle(false, false);
+        test.at(PLAIN, 0., 800.).run(1.);
+        assert_eq!(test.is_on(), REAL);
+        test.notch.dismiss(false);
+        test.run(1.);
+        assert_eq!(test.is_on(), PLAIN);
+        assert_eq!(test.size(), DRAWN);
+    }
+
+    #[test]
+    fn stays_on_the_chosen_display() {
+        let mut test = Test::new(REAL, with(|s| s.display = Some(PLAIN.into())));
+        assert_eq!(test.is_on(), PLAIN);
+        // 选的那块不在了就跟着鼠标，插回来再回去。
+        let all = test.world.screens.clone();
+        test.world.screens.pop();
+        test.run(2.);
+        assert_eq!(test.is_on(), REAL);
+        test.world.screens = all;
+        test.run(2.);
+        assert_eq!(test.is_on(), PLAIN);
+    }
+
+    #[test]
+    fn unplugging_closes_and_moves_on() {
+        let mut test = Test::new(PLAIN, Settings::default());
+        test.notch.toggle(false, false);
+        test.run(1.);
+        test.world.screens.pop();
+        test.world.mouse.at = None;
+        test.orders.clear();
+        test.run(1.5);
+        assert!(!test.notch.is_open());
+        assert_eq!((test.is_on(), test.size()), (REAL, (185., 32.)));
+        assert!(test.orders.contains(&Order::ReturnKeyboard));
+        assert!(test.orders.iter().any(|order| matches!(
+            order,
+            Order::Place { screen, .. } if screen == REAL
+        )));
+    }
+
+    #[test]
+    fn no_displays_at_all_is_only_a_hiccup() {
+        let mut test = Test::new(REAL, Settings::default());
+        let all = std::mem::take(&mut test.world.screens);
+        test.run(2.);
+        test.world.screens = all;
+        test.run(2.);
+        assert_eq!((test.is_on(), test.size()), (REAL, (185., 32.)));
+    }
+
+    #[test]
+    fn a_new_resolution_takes_effect_while_open() {
+        let mut test = Test::new(REAL, Settings::default());
+        test.notch.toggle(false, false);
+        test.run(1.);
+        test.world.screens[0].size.0 = 1800.;
+        test.world.screens[0].notch = Some((220., 38.));
+        test.orders.clear();
+        test.run(1.5);
+        assert!(test.notch.is_open());
+        assert!(!test.orders.is_empty(), "重新贴好");
+        test.notch.dismiss(false);
+        test.run(1.);
+        assert_eq!(test.size(), (220., 38.));
+    }
+
+    #[test]
+    fn drawn_notch_makes_way_for_big_windows() {
+        let mut test = Test::new(PLAIN, Settings::default());
+        test.world.cover = Cover::Maximized;
+        test.run(2.);
+        assert_eq!(test.size(), (DRAWN.0, EDGE));
+
+        test.world.cover = Cover::Fullscreen;
+        test.run(2.);
+        assert_eq!(test.size().1, 0.);
+        assert!(test.took(&Order::Show(false)));
+        test.at(PLAIN, 0., 0.).run(1.);
+        assert!(!test.notch.is_open(), "看不见时不理会鼠标");
+        test.notch.toggle(false, false);
+        test.run(1.);
+        assert!(test.notch.is_open());
+        let shown = test.orders.iter().position(|o| *o == Order::Show(true));
+        let taken = test.orders.iter().position(|o| *o == Order::TakeKeyboard);
+        assert!(shown.is_some() && shown < taken, "先显示才拿得到键盘");
+
+        test.notch.dismiss(false);
+        test.world.cover = Cover::Clear;
+        test.at(PLAIN, 0., 800.).run(2.);
+        assert_eq!(test.size(), DRAWN);
+    }
+
+    #[test]
+    fn real_notch_ignores_big_windows() {
+        let mut test = Test::new(REAL, Settings::default());
+        test.world.cover = Cover::Fullscreen;
+        test.run(2.);
+        assert_eq!(test.size(), (185., 32.));
+    }
+
+    #[test]
+    fn thin_edge_lets_tabs_be_clicked() {
+        let mut test = Test::new(PLAIN, Settings::default());
+        test.world.cover = Cover::Maximized;
+        test.run(2.);
+        test.orders.clear();
+        test.at(PLAIN, 0., 1.).run(0.2);
+        test.tap().run(2.);
+        assert!(!test.notch.is_open(), "点的是底下的标签");
+        assert!(!test.took(&Order::PassThrough(false)));
+        test.at(PLAIN, 0., 500.).run(0.1);
+        test.at(PLAIN, 0., 1.).run(0.6);
+        assert!(test.notch.is_open(), "停久一点照样展开");
+    }
+
+    #[test]
+    fn settings_apply_at_once() {
+        let mut test = Test::new(PLAIN, Settings::default());
+        test.notch.set_settings(with(|s| s.drawn_notch = false));
+        test.run(1.);
+        assert!(test.took(&Order::Show(false)));
+        test.notch.set_settings(Settings::default());
+        test.run(1.);
+        assert!(test.took(&Order::Show(true)));
+        assert_eq!(test.size(), DRAWN);
+
+        test.notch.toggle(false, false);
+        test.run(1.);
+        test.orders.clear();
+        let large = with(|s| s.panel = PanelSize::Large);
+        let place = Order::Place {
+            screen: PLAIN.into(),
+            size: Notch::window_size(&large),
+        };
+        test.notch.set_settings(large);
+        test.run(1.);
+        assert_eq!(test.size(), PanelSize::Large.size());
+        assert!(test.took(&place));
+    }
+
+    #[test]
+    fn files_open_it_from_a_little_further_away() {
+        let mut test = Test::new(PLAIN, Settings::default());
+        test.world.mouse.pressed = true;
+        test.at(PLAIN, 0., DRAWN.1 + 20.).run(1.);
+        assert!(!test.notch.is_open(), "拖的是窗口");
+        test.world.mouse.files = true;
+        test.run(1.);
+        assert!(test.notch.is_open());
+        test.world.mouse.pressed = false;
+        test.world.mouse.files = false;
+        test.at(PLAIN, 0., 900.).run(1.);
+        assert!(!test.notch.is_open());
+    }
+
+    #[test]
+    fn looks_often_only_when_something_may_happen() {
+        let mut test = Test::new(REAL, Settings::default());
+        assert_eq!(test.pause, IDLE);
+        test.at(REAL, 0., 100.).run(0.02);
+        assert_eq!(test.pause, WATCHFUL);
+        test.run(1.);
+        assert_eq!(test.pause, IDLE, "停着不动");
+        test.at(REAL, 0., 10.).run(0.1);
+        assert_eq!(test.pause, WATCHFUL);
+        test.tap();
+        test.at(REAL, 0., 900.).run(1.);
+        assert_eq!(test.pause, IDLE, "展开着，鼠标在远处");
+    }
+}

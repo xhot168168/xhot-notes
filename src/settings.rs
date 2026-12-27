@@ -51,6 +51,8 @@ pub struct Settings {
     pub drawn_notch: bool,
     /// 固定在哪块显示器；`None` 是跟随鼠标。
     pub display: Option<String>,
+    /// 唤起用的全局快捷键，写法见 [`crate::notch::hotkey`]；`None` 是不用。
+    pub hotkey: Option<String>,
     /// 笔记放在哪；`None` 是默认位置。
     pub notes_dir: Option<PathBuf>,
 }
@@ -65,6 +67,7 @@ impl Default for Settings {
             panel: PanelSize::default(),
             drawn_notch: true,
             display: None,
+            hotkey: Some(crate::notch::hotkey::DEFAULT.into()),
             notes_dir: None,
         }
     }
@@ -114,6 +117,7 @@ mod tests {
             panel: PanelSize::Large,
             drawn_notch: false,
             display: Some("屏幕 2".into()),
+            hotkey: None,
             ..Settings::default()
         };
         settings.save(&dir).unwrap();
@@ -129,6 +133,7 @@ mod tests {
         let settings = Settings::load(&dir);
         assert_eq!(settings.accent, Accent::Teal);
         assert!(settings.drawn_notch, "缺的字段用默认值");
+        assert!(settings.hotkey.is_some(), "没写和写了 null 不是一回事");
         fs::write(&path, "{").unwrap();
         assert_eq!(Settings::load(&dir), Settings::default());
         assert!(dir.join("settings.broken.json").exists());
