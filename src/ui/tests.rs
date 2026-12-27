@@ -19,12 +19,12 @@ use super::*;
 use crate::notch::cover::Cover;
 use crate::notch::{Cursor, Mouse, Screen};
 use crate::notes::NoteId;
-use crate::settings::PanelSize;
+use crate::settings::{PanelSize, Settings, Summon};
 use crate::shelf::Shelf;
 
-/// 鼠标停在哪，没有就是不在屏幕上。
+/// 鼠标停在哪，没有就是不在屏幕上；和一共按过几次。
 #[derive(Clone, Default)]
-struct Nobody(Rc<Cell<Option<(f32, f32)>>>);
+struct Nobody(Rc<Cell<Option<(f32, f32)>>>, Rc<Cell<u32>>);
 
 impl Eyes for Nobody {
     fn mouse(&mut self) -> Mouse {
@@ -34,6 +34,7 @@ impl Eyes for Nobody {
         });
         Mouse {
             at,
+            clicks: self.1.get(),
             ..Mouse::default()
         }
     }
@@ -1098,6 +1099,38 @@ fn hover(
     cx.run_until_parked();
 }
 
+fn click_to_open(settings: &mut Settings) {
+    settings.summon = Summon::Click;
+}
+
+/// 点一下鼠标，刘海的动画走 `steps` 步。
+fn tap(bench: &Bench, at: Option<(f32, f32)>, steps: usize, cx: &mut VisualTestContext) {
+    bench.mouse.1.set(bench.mouse.1.get() + 1);
+    hover(bench, at, 0.01, steps, cx);
+}
+
+#[gpui::test]
+fn hovering_opens_without_showing_anything_in_the_notch(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("straight", cx);
+    bench.fill(&["买菜"], cx);
+    let top = Some((720., 10.));
+    hover(&bench, None, 1., 200, cx);
+    hover(&bench, top, 0.01, 20, cx);
+    let quiet = |cx: &mut VisualTestContext| {
+        assert!(cx.debug_bounds("headline").is_none());
+        bench.shell.read_with(cx, |shell, _| {
+            assert!(!shell.is_peeking() && shell.headline.is_none() && shell.flight.is_none());
+        });
+    };
+    quiet(cx);
+    hover(&bench, top, 0.2, 1, cx);
+    assert!(bench.shell.read_with(cx, |shell, _| shell.is_open()));
+    for _ in 0..40 {
+        quiet(cx);
+        hover(&bench, top, 0.01, 1, cx);
+    }
+}
+
 #[gpui::test]
 fn the_title_in_the_notch_lands_on_the_open_tab(cx: &mut TestAppContext) {
     let top = Some((720., 10.));
@@ -1110,6 +1143,7 @@ fn the_title_in_the_notch_lands_on_the_open_tab(cx: &mut TestAppContext) {
     {
         let (bench, cx) = Bench::new(&format!("headline-{at}"), cx);
         bench.fill(&titles, cx);
+        bench.change(cx, click_to_open);
         hover(&bench, None, 1., 200, cx);
         assert!(cx.debug_bounds("headline").is_none(), "平时不出现");
 
@@ -1120,7 +1154,7 @@ fn the_title_in_the_notch_lands_on_the_open_tab(cx: &mut TestAppContext) {
         });
 
         // 面板从来没画过，也知道往哪飞。
-        hover(&bench, top, 0.2, 1, cx);
+        tap(&bench, top, 1, cx);
         assert!(bench.shell.read_with(cx, |shell, _| shell.is_open()));
         let near = |a: Pixels, b: Pixels, slack: f32| (a - b).abs() < px(slack);
         let first = cx.debug_bounds("headline").unwrap();
@@ -1155,9 +1189,10 @@ fn the_title_in_the_notch_lands_on_the_open_tab(cx: &mut TestAppContext) {
 fn closing_on_the_way_gives_the_title_back(cx: &mut TestAppContext) {
     let (bench, cx) = Bench::new("headline-back", cx);
     bench.fill(&["买菜"], cx);
+    bench.change(cx, click_to_open);
     hover(&bench, None, 1., 200, cx);
     hover(&bench, Some((720., 10.)), 0.01, 200, cx);
-    hover(&bench, Some((720., 10.)), 0.2, 5, cx);
+    tap(&bench, Some((720., 10.)), 5, cx);
     bench.shell.update_in(cx, |shell, window, cx| {
         assert!(shell.flight.is_some());
         shell.dismiss_panel(window, cx);

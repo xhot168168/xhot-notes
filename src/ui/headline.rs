@@ -1,6 +1,6 @@
-//! 刘海右侧的当前笔记标题。放不下就滚一遍，展开时落到标签栏里打开的那个标签上。
+//! 点击模式下，鼠标停在刘海上时右侧的当前笔记标题。放不下就滚一遍，点开时落到标签栏里打开的那个标签上。
 //!
-//! 真刘海中间是硬件，标题只能放在它右边那一截；画的刘海整条都能用。
+//! 刘海不变宽。画的刘海整条都能用；真刘海是硬件，放在它往下多出的那一行里。
 
 use gpui::{
     AnyElement, Bounds, Context, FontWeight, Hsla, SharedString, Window, div, linear_color_stop,
@@ -8,14 +8,14 @@ use gpui::{
 };
 use xhot_ui::theme::blend;
 
-use super::mascot::PEEK_SIZE;
+use super::peek::{LEFT, WIDTH};
 use super::shell::{Page, Shell};
 use super::tabs::{self, TitleSpot};
 use crate::notch::MARGIN;
 
 const TEXT: f32 = 12.;
 const LINE: f32 = 16.;
-/// 离刘海右边、离 XHot 或硬件多远。
+/// 离刘海右边、离 XHot 多远。
 const RIGHT: f32 = 12.;
 const GAP: f32 = 6.;
 /// 看清开头之后再滚，秒。
@@ -90,7 +90,6 @@ fn on_the_way(from: TitleSpot, to: TitleSpot, t: f32) -> TitleSpot {
 
 impl Shell {
     pub(super) fn start_headline(&mut self) {
-        self.announced = false;
         self.headline = Some(Headline::new(self.title(self.library.active())));
     }
 
@@ -138,7 +137,7 @@ impl Shell {
         } else if self.flight.is_some() {
             self.lend_title(cx);
         }
-        if !self.notch.is_peeking() && self.notch.side() == 0. {
+        if !self.notch.is_peeking() && self.notch.peek() == 0. {
             self.headline = None;
         }
         let room = self.headline_room();
@@ -154,34 +153,24 @@ impl Shell {
         headline.is_moving()
     }
 
-    /// 探头停稳时标题有多宽的地方。
+    /// 标题有多宽的地方。
     fn headline_room(&self) -> f32 {
-        let side = self.notch.peek_side();
-        if self.notch.is_real() {
-            side - GAP - RIGHT
-        } else {
-            self.notch.resting_width() + side * 2. - PEEK_SIZE.0 - GAP - RIGHT
-        }
+        self.notch.resting_width() - LEFT - WIDTH - GAP - RIGHT
     }
 
     fn headline_opacity(&self) -> f32 {
-        if !self.is_peeking() {
-            return 0.;
-        }
-        (self.notch.side() / self.notch.peek_side()).min(1.) * self.peek_fade()
+        self.notch.peek() * self.peek_fade()
     }
 
-    /// 标题在窗口里的位置。跟着刘海的右边走；放得下时，真刘海那一截里居中，画的刘海里靠右。
+    /// 标题在窗口里的位置，靠着刘海的右边。
     fn headline_spot(&self, headline: &Headline) -> TitleSpot {
         let outline = self.notch.outline();
         let room = self.headline_room();
         let width = headline.width.unwrap_or(room).min(room);
-        let spare = room - width;
-        let spare = if self.notch.is_real() { spare / 2. } else { 0. };
         let right = MARGIN.0 + (self.settings.panel.size().0 + outline.width) / 2.;
         TitleSpot {
-            left: right - RIGHT - spare - width,
-            top: (outline.height - LINE) / 2.,
+            left: right - RIGHT - width,
+            top: self.peek_middle() - LINE / 2.,
             room: width,
         }
     }

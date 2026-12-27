@@ -2,6 +2,13 @@
 
 [简体中文](./CHANGELOG.md) | English
 
+## 0.1.1 · Unreleased
+
+- When set to open on hover, the panel now grows straight out of the notch, without widening first or showing XHot and the title.
+- When set to open on click, hovering shows XHot and the title without widening the notch. A real notch hides its middle, so it grows one row downward instead.
+- macOS: fixed the notch sometimes shrinking for a moment when clicked before opening.
+- “Saved” now pops in from small to large, then fades out.
+
 ## 0.1.0 · 2026-12-27
 
 First release.

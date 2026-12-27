@@ -19,13 +19,15 @@ const NEAR: f32 = 200.;
 const STILL: f32 = 0.5;
 /// 多久重新看一次显示器和刘海底下的窗口，秒。
 const CHECK: f32 = 1.;
-/// 鼠标探头时变宽多少。
-const PEEK: (f32, f32) = (64., 2.);
-/// 真刘海中间放不了东西，要更宽，右边那截才放得下几个字的标题。
-const PEEK_REAL: f32 = 176.;
+/// 点击模式下鼠标碰到真刘海时，往下多出多高的一行放 XHot 和标题：硬件挡着的地方看不见。
+pub const PEEK_DOWN: f32 = 28.;
+/// 缩成细边或平时看不见时，鼠标碰到后比细边高出多少。
+const EDGE_GROWS: f32 = 2.;
 /// 收起后告知一件事时变宽多少、停留几秒。两侧要各放得下三个小字。
 const ANNOUNCE: (f32, f32) = (96., 2.);
 const ANNOUNCE_TIME: f32 = 1.2;
+/// 展开到这时，刘海里的东西已经淡完了。
+pub const PEEK_GONE: f32 = 0.2;
 /// 缩成细边时的宽高。比刘海窄，像顶边垂下来的一个小把手；再高就碰到浏览器标签上的字了。
 const EDGE: (f32, f32) = (112., 6.);
 /// 不画刘海时，贴着屏幕顶边多高的一条仍然认鼠标。再高就碰到底下的窗口了。
@@ -61,6 +63,8 @@ pub struct Notch {
     clicks: Option<u32>,
     /// 在形状上按下鼠标，还没松开。
     holding: bool,
+    /// 上次看时按着鼠标没有。
+    pressed: bool,
     cursor: Option<Cursor>,
     still: f32,
 
@@ -73,6 +77,8 @@ pub struct Notch {
     height: Spring,
     /// 0 是黑色的刘海，1 是主题底色的面板。
     reveal: Spring,
+    /// 刘海里的 XHot 和标题露出了多少。
+    peek: Spring,
 }
 
 impl Notch {
@@ -87,6 +93,7 @@ impl Notch {
             announcing: 0.,
             clicks: None,
             holding: false,
+            pressed: false,
             cursor: None,
             still: 0.,
             pass_through: true,
@@ -95,6 +102,7 @@ impl Notch {
             width: Spring::new(0.),
             height: Spring::new(0.),
             reveal: Spring::new(0.),
+            peek: Spring::new(0.),
         }
     }
 
@@ -113,20 +121,19 @@ impl Notch {
         self.trigger.is_engaged()
     }
 
-    /// 鼠标刚碰到，正探着头。
+    /// 鼠标停在上面等着点，正露出 XHot 和标题。悬停就展开时没有这一步。
     pub fn is_peeking(&self) -> bool {
-        self.trigger.phase() == Phase::Peeking
+        self.trigger.phase() == Phase::Peeking && self.peek.target() > 0.
+    }
+
+    /// XHot 和标题露出了多少，从 0 到 1。
+    pub fn peek(&self) -> f32 {
+        self.peek.value.clamp(0., 1.)
     }
 
     /// 比静止时每侧宽出多少，那里才看得见东西：真刘海中间是一块硬件。
     pub fn side(&self) -> f32 {
         ((self.width.value - self.resting_size().0) / 2.).max(0.)
-    }
-
-    /// 探头停稳时每侧宽出多少。
-    pub fn peek_side(&self) -> f32 {
-        let width = if self.is_real() { PEEK_REAL } else { PEEK.0 };
-        width / 2.
     }
 
     /// 所在的屏幕有真刘海，中间是硬件。
@@ -159,7 +166,8 @@ impl Notch {
     }
 
     pub fn is_moving(&self) -> bool {
-        self.width.is_moving() || self.height.is_moving() || self.reveal.is_moving()
+        let springs = [&self.width, &self.height, &self.reveal, &self.peek];
+        springs.into_iter().any(Spring::is_moving)
     }
 
     /// 0 是黑色的刘海，1 是完全展开的面板。
@@ -222,7 +230,10 @@ impl Notch {
             .clicks
             .replace(mouse.clicks)
             .is_some_and(|clicks| clicks != mouse.clicks);
-        if clicked {
+        // 系统可能先说按着、过一拍才数到这次点击。两者哪个先到都算在这里按下，
+        // 不然那一拍会当成从别处按着过来的，刘海先往回缩一下。
+        let went_down = mouse.pressed && !std::mem::replace(&mut self.pressed, mouse.pressed);
+        if clicked || went_down {
             self.holding = on;
         }
         self.holding &= mouse.pressed;
@@ -347,6 +358,11 @@ impl Notch {
         self.width.advance(elapsed, feel, 300.);
         self.height.advance(elapsed, feel, 300.);
         self.reveal.advance(elapsed, feel, 1.);
+        self.peek.advance(elapsed, feel, 1.);
+        // 展开时留在原处淡出，看不见了再归零，收起时才不会又冒出来。
+        if self.is_open() && self.reveal() > PEEK_GONE {
+            self.peek = Spring::new(0.);
+        }
     }
 
     fn press(&mut self, summon: Summon) {
@@ -361,12 +377,21 @@ impl Notch {
     fn settle(&mut self, was_open: bool) {
         let rest = self.resting_size();
         let announcing = self.announcing > 0. && self.look() == Look::Full;
-        let (width, height) = match self.trigger.phase() {
-            Phase::Resting if announcing => (rest.0 + ANNOUNCE.0, rest.1 + ANNOUNCE.1),
-            Phase::Resting => rest,
-            Phase::Peeking => (rest.0 + self.peek_side() * 2., rest.1.max(EDGE.1) + PEEK.1),
+        let phase = self.trigger.phase();
+        let full = self.look() == Look::Full;
+        // 「已记下」说完、缩回去了，再露出标题。
+        let peeking = phase == Phase::Peeking && full && self.summon() == Summon::Click;
+        let peeking = peeking && !announcing && self.side() < 0.5;
+        let (width, height) = match phase {
             Phase::Open => self.settings.panel.size(),
+            _ if announcing => (rest.0 + ANNOUNCE.0, rest.1 + ANNOUNCE.1),
+            Phase::Peeking if peeking && self.is_real() => (rest.0, rest.1 + PEEK_DOWN),
+            Phase::Peeking if !full => (rest.0, EDGE.1 + EDGE_GROWS),
+            _ => rest,
         };
+        if phase != Phase::Open {
+            self.peek.aim(if peeking { 1. } else { 0. });
+        }
         self.width.aim(width);
         self.height.aim(height);
         self.reveal.aim(if self.is_open() { 1. } else { 0. });
@@ -465,6 +490,7 @@ impl Notch {
         self.width = Spring::new(width);
         self.height = Spring::new(from);
         self.reveal = Spring::new(0.);
+        self.peek = Spring::new(0.);
         self.screen = Some(screen);
         self.place();
         true
@@ -688,6 +714,98 @@ mod tests {
         test.at(REAL, 0., 10.);
         test.tap();
         assert!(test.notch.is_open() && test.notch.is_engaged());
+    }
+
+    /// 每一步的宽高，直到停稳。
+    fn sizes_until_still(test: &mut Test) -> Vec<(f32, f32)> {
+        let mut sizes = vec![test.size()];
+        for _ in 0..100 {
+            test.run(0.01);
+            sizes.push(test.size());
+        }
+        sizes
+    }
+
+    #[test]
+    fn a_click_opens_without_shrinking_first() {
+        for id in [REAL, PLAIN] {
+            let mut test = Test::new(id, with(|s| s.summon = Summon::Click));
+            test.at(id, 0., 10.).run(1.);
+            // 系统先说按着，过一拍才数到这次点击。
+            test.world.mouse.pressed = true;
+            let before = test.size();
+            test.run(0.03);
+            assert_eq!(test.size(), before, "{id}：还没展开就先动了");
+            test.world.mouse.clicks += 1;
+            let sizes = sizes_until_still(&mut test);
+            assert!(test.notch.is_open() && test.notch.is_engaged());
+            let (width, height) = PanelSize::Medium.size();
+            for pair in sizes.windows(2) {
+                let grows = |from: f32, to: f32, end: f32| to >= from.min(end) - 0.01;
+                assert!(
+                    grows(pair[0].0, pair[1].0, width) && grows(pair[0].1, pair[1].1, height),
+                    "{id}：{pair:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn pressing_elsewhere_and_dragging_over_is_still_passing_by() {
+        let mut test = Test::new(PLAIN, with(|s| s.summon = Summon::Click));
+        test.at(PLAIN, 0., 500.);
+        test.world.mouse.pressed = true;
+        test.tap();
+        test.at(PLAIN, 0., 10.).run(0.5);
+        assert_eq!((test.notch.is_open(), test.notch.peek()), (false, 0.));
+    }
+
+    #[test]
+    fn hovering_opens_straight_away_with_nothing_in_the_notch() {
+        for id in [REAL, PLAIN] {
+            let mut test = Test::new(id, Settings::default());
+            let rest = test.size();
+            test.at(id, 0., 10.);
+            while !test.notch.is_open() {
+                assert_eq!((test.size(), test.notch.peek()), (rest, 0.), "展开前不动");
+                test.run(0.01);
+            }
+            for _ in 0..100 {
+                test.run(0.01);
+                assert_eq!(test.notch.peek(), 0.);
+            }
+        }
+    }
+
+    #[test]
+    fn click_mode_shows_the_title_without_getting_wider() {
+        for (id, down) in [(REAL, PEEK_DOWN), (PLAIN, 0.)] {
+            let mut test = Test::new(id, with(|s| s.summon = Summon::Click));
+            let rest = test.size();
+            test.at(id, 0., 10.);
+            for _ in 0..100 {
+                test.run(0.01);
+                assert_eq!(test.size().0, rest.0, "宽度一直不变");
+            }
+            assert_eq!(test.size().1, rest.1 + down, "真刘海往下露出一行");
+            assert!(test.notch.is_peeking());
+            assert_eq!(test.notch.peek(), 1.);
+            test.at(id, 0., 800.).run(1.);
+            assert_eq!((test.size(), test.notch.peek()), (rest, 0.));
+        }
+    }
+
+    #[test]
+    fn touching_it_while_announcing_does_not_shrink_it_first() {
+        let mut test = Test::new(PLAIN, Settings::default());
+        test.notch.announce();
+        test.run(0.6);
+        let wide = test.size().0;
+        test.at(PLAIN, 0., 10.);
+        while !test.notch.is_open() {
+            test.run(0.01);
+            assert!(test.size().0 >= wide - 0.01);
+        }
     }
 
     #[test]

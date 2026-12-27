@@ -1,4 +1,4 @@
-//! XHot：悬停时在刘海左侧探头，存好后点一下头，收起时眯眼笑一下，存不上时发愁。
+//! XHot：等着点时在刘海左侧探头，存好后点一下头，收起时眯眼笑一下，存不上时发愁。
 //!
 //! 静止时不需要重画。外面每次画之前调 [`Mascot::tick`]，之后若 [`Mascot::is_moving`]
 //! 就接着画下一帧，否则等 [`Mascot::next_wake`] 那么久再画，`None` 是不用再画。
@@ -16,7 +16,7 @@ use xhot_ui::sprite::{Sprite, offset};
 
 use self::face::{Eye, Look};
 
-/// [`Mascot::render_peek`] 有多宽、多高。右边要贴着没变宽时的刘海左边，上下居中。
+/// [`Mascot::render_peek`] 有多宽、多高。
 pub const PEEK_SIZE: (f32, f32) = (32., 28.);
 /// 刘海里的火苗多高。
 const PEEK_FLAME: f32 = 18.;
@@ -253,7 +253,7 @@ impl Mascot {
         .size(px(side))
     }
 
-    /// 刘海里的探头，大小是 [`PEEK_SIZE`]。`amount` 从 0 到 1 是探出多少，由刘海变宽的程度决定。
+    /// 刘海里的探头，大小是 [`PEEK_SIZE`]。`amount` 从 0 到 1 是探出多少。
     /// 从右边缘后面歪着头出来，到左侧正中站直。
     pub fn render_peek(&self, amount: f32) -> impl IntoElement + use<> {
         let pose = self.pose();

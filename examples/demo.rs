@@ -203,12 +203,12 @@ const PEEK: Script = &[
     (Set(light), 0., ""),
     (Set(|s| s.summon = Summon::Click), 0., ""),
     (Move(0., 500.), 0.8, "收着"),
-    (Move(0., 10.), 0.5, "探头"),
+    (Move(0., 10.), 0.5, "等着点"),
     (Click(0., 10.), 0.02, "展开途中"),
     (Look, 0.6, "点击后展开"),
     (Type("记一笔"), 0.05, ""),
     (Keys("escape"), 0.12, "收起途中"),
-    (Look, 0.2, "收起后探头"),
+    (Look, 0.2, "收起后"),
     (Move(0., 500.), 1.6, "又收好了"),
     (Toggle, 0.5, ""),
     (Keys(shortcut!("n")), 0.2, ""),
@@ -251,7 +251,7 @@ const SAVE: Script = &[
     (Move(0., 500.), 0.3, ""),
     (Toggle, 0.8, ""),
     (Type("一"), 0.56, "刚冒出"),
-    (Look, 0.05, "升到一半"),
+    (Look, 0.02, "放大了"),
     (Look, 0.05, "变淡"),
     (Look, 1., "没有了"),
     (Type("二"), 0.7, "3.5 秒内不再冒"),
@@ -265,7 +265,7 @@ const SAVE_SMALL: Script = &[
     (Move(0., 500.), 0.3, ""),
     (Toggle, 0.8, ""),
     (Type("1"), 0.56, "小号英文刚冒出"),
-    (Look, 0.05, "小号英文升到一半"),
+    (Look, 0.05, "小号英文放大了"),
 ];
 
 const SAVE_SHELF: Script = &[
@@ -276,7 +276,7 @@ const SAVE_SHELF: Script = &[
     (CarryIn, 0.3, ""),
     (LetFilesGo, 1., ""),
     (Type("1"), 0.56, "有暂存架时刚冒出"),
-    (Look, 0.05, "有暂存架时升到一半"),
+    (Look, 0.05, "有暂存架时放大了"),
 ];
 
 const SAVE_UNDO: Script = &[
@@ -285,7 +285,7 @@ const SAVE_UNDO: Script = &[
     (Toggle, 0.8, ""),
     (DeleteBlank, 0.5, ""),
     (Type("一"), 0.56, "有撤销提示时刚冒出"),
-    (Look, 0.05, "有撤销提示时升到一半"),
+    (Look, 0.05, "有撤销提示时放大了"),
 ];
 
 /// README 的配图。先设好样子再展开，每一张都等动画停稳。
