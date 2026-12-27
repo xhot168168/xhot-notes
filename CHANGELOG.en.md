@@ -2,6 +2,13 @@
 
 [简体中文](./CHANGELOG.md) | English
 
+## 0.1.1 · 2026-12-28
+
+- When set to open on hover, the panel now grows straight out of the notch, without widening first or showing XHot and the title.
+- macOS: fixed the notch sometimes shrinking for a moment when clicked before opening.
+- “Saved” has a lighter animation: it appears at once, then drifts up and fades out.
+- The message after deleting a note now has a countdown bar showing how long you can still undo. It pauses while the pointer is on the message.
+
 ## 0.1.0 · 2026-12-27
 
 First release.

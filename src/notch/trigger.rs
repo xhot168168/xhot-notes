@@ -14,7 +14,7 @@ pub enum Phase {
     /// 和刘海重合。
     #[default]
     Resting,
-    /// 鼠标刚碰到，略微变宽。
+    /// 鼠标刚碰到，还没展开。
     Peeking,
     Open,
 }

@@ -1,4 +1,4 @@
-//! 刘海右侧的当前笔记标题。放不下就滚一遍，展开时落到标签栏里打开的那个标签上。
+//! 点击模式下，鼠标停在刘海上时右侧的当前笔记标题。放不下就滚一遍，点开时落到标签栏里打开的那个标签上。
 //!
 //! 真刘海中间是硬件，标题只能放在它右边那一截；画的刘海整条都能用。
 
@@ -90,7 +90,6 @@ fn on_the_way(from: TitleSpot, to: TitleSpot, t: f32) -> TitleSpot {
 
 impl Shell {
     pub(super) fn start_headline(&mut self) {
-        self.announced = false;
         self.headline = Some(Headline::new(self.title(self.library.active())));
     }
 
@@ -138,7 +137,7 @@ impl Shell {
         } else if self.flight.is_some() {
             self.lend_title(cx);
         }
-        if !self.notch.is_peeking() && self.notch.side() == 0. {
+        if !self.notch.is_peeking() && self.notch.peek() == 0. {
             self.headline = None;
         }
         let room = self.headline_room();
@@ -154,7 +153,7 @@ impl Shell {
         headline.is_moving()
     }
 
-    /// 探头停稳时标题有多宽的地方。
+    /// 刘海变宽停稳时标题有多宽的地方。
     fn headline_room(&self) -> f32 {
         let side = self.notch.peek_side();
         if self.notch.is_real() {
@@ -165,10 +164,7 @@ impl Shell {
     }
 
     fn headline_opacity(&self) -> f32 {
-        if !self.is_peeking() {
-            return 0.;
-        }
-        (self.notch.side() / self.notch.peek_side()).min(1.) * self.peek_fade()
+        self.notch.peek() * self.peek_fade()
     }
 
     /// 标题在窗口里的位置。跟着刘海的右边走；放得下时，真刘海那一截里居中，画的刘海里靠右。

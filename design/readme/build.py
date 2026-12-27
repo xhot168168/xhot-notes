@@ -32,15 +32,12 @@ FLAME = (
     '<path d="M556 592H716M556 688H656" stroke-width="60" stroke-linecap="round"/></g>'
 )
 NOTE = "<!-- 由 design/readme/build.py 生成，请改脚本，不要直接改这里。 -->"
-# tab 是打开的标签上标题的左边，从截图里量的，单位是截图像素。
 WORDS = {
     "": {
         "tagline": "住在屏幕刘海里的笔记",
         "title": "XHot Notes：住在屏幕刘海里的笔记",
-        "desc": "动画：一台笔记本电脑，鼠标移到屏幕顶部的刘海上，刘海先露出 XHot 和笔记标题，再展开成一块深色的笔记面板；鼠标移开，面板收回刘海。",
+        "desc": "动画：一台笔记本电脑，鼠标移到屏幕顶部的刘海上，刘海直接展开成一块深色的笔记面板；鼠标移开，面板收回刘海。",
         "menu": ("文件", "编辑", "窗口"),
-        "note": "今日计划",
-        "tab": 188,
         "features": [
             ("暂存文件", "先放在刘海里，要用再拖走"),
             ("搜索笔记", "标题和正文一起搜"),
@@ -52,10 +49,8 @@ WORDS = {
     "-en": {
         "tagline": "Notes that live in your screen’s notch",
         "title": "XHot Notes: notes that live in your screen’s notch",
-        "desc": "Animation: on a laptop, the pointer moves to the notch at the top of the screen. The notch shows XHot and the note’s title, then opens into a dark notes panel. When the pointer leaves, the panel folds back into the notch.",
+        "desc": "Animation: on a laptop, the pointer moves to the notch at the top of the screen. The notch opens straight into a dark notes panel. When the pointer leaves, the panel folds back into the notch.",
         "menu": ("File", "Edit", "Window"),
-        "note": "Today",
-        "tab": 202,
         "features": [
             ("File shelf", "Drop files here, drag out later"),
             ("Search", "Look through titles and text"),
@@ -87,7 +82,7 @@ def animate(attribute: str, values: list, times: list, tag: str = "animate") -> 
 
 
 def hero(lang: str) -> str:
-    """一台电脑：刘海先探头，再展开成面板，标题从刘海落到标签上，和程序里一样。
+    """一台电脑：鼠标移上去，刘海直接长成面板，和程序里悬停打开时一样。
 
     从展开着的时候开始放，第一眼就看得到面板。不放动画的地方看到的也是展开后的样子，
     所以每个元素写的都是那时的值。
@@ -97,11 +92,11 @@ def hero(lang: str) -> str:
     # 屏幕的左上角和大小，里面的东西都从屏幕左上角算起。
     left, top, sw, sh = 130, 196, 940, 588
     mid = sw / 2
-    # 收着、探头、展开时的宽、高、底部圆角、顶部两侧反向圆角。
+    # 收着、展开时的宽、高、底部圆角、顶部两侧反向圆角。
     scale = 600 / PANEL[0]
     small = (CORNER * scale * 10 / 24, EAR * scale * 6 / 12)
-    rest, peek, full = (170, 28, *small), (290, 32, *small), (600, 510, CORNER * scale, EAR * scale)
-    times = [0, 0.13, 0.17, 0.27, 0.32, 0.84, 0.88, 1]
+    rest, full = (170, 28, *small), (600, 510, CORNER * scale, EAR * scale)
+    times = [0, 0.155, 0.21, 0.84, 0.88, 1]
 
     def outline(width, high, corner, ear):
         """和 src/notch/shape.rs 画的一样：两侧用反向圆角接到屏幕顶边，底部两个圆角。上面多画一截藏在屏幕外。"""
@@ -111,22 +106,11 @@ def hero(lang: str) -> str:
             f"H{x + corner:.2f}Q{x:.2f} {high} {x:.2f} {high - corner:.2f}V{ear:.2f}Q{x:.2f} 0 {x - ear:.2f} 0Z"
         )
 
-    xs = [mid - each[0] / 2 for each in (rest, peek, full)]
-    shapes = [outline(*each) for each in (rest, rest, peek, peek, full, full, rest, rest)]
+    x = mid - full[0] / 2
+    shapes = [outline(*each) for each in (rest, rest, full, full, rest, rest)]
     size = f'd="{outline(*full)}"'
     moving = f"<path {size}>" + animate("d", shapes, times) + "</path>"
-    show = animate("opacity", [0, 0, 1, 1, 0, 0], [0, 0.302, 0.335, 0.83, 0.85, 1])
-    peeking = animate("opacity", [0, 0, 1, 1, 0, 0], [0, 0.14, 0.17, 0.27, 0.285, 1])
-    # 标题先贴着刘海右边，再落到标签上。
-    start = (mid + peek[0] / 2 - 14 - 13 * (4 if lang == "" else 2.6), 21, 13)
-    end = (xs[2] + words["tab"] * scale, 117 * scale, 28 * scale)
-    fly = [0, 0.27, 0.3, 1]
-    title = (
-        f'<text x="{end[0]:.1f}" y="{end[1]:.1f}" font-size="{end[2]:.1f}" font-weight="500" fill="{TINT}" opacity="0">{words["note"]}'
-        + "".join(animate(n, [f"{a:.1f}", f"{a:.1f}", f"{b:.1f}", f"{b:.1f}"], fly) for n, a, b in zip(("x", "y", "font-size"), start, end))
-        + animate("fill", [WHITE, WHITE, TINT, TINT], fly)
-        + animate("opacity", [0, 0, 1, 1, 0, 0], [0, 0.14, 0.17, 0.33, 0.345, 1]) + "</text>"
-    )
+    show = animate("opacity", [0, 0, 1, 1, 0, 0], [0, 0.18, 0.21, 0.83, 0.85, 1])
     path = "640 430;640 430;490 12;490 12;850 520;850 520;640 430"
     mouse = (
         '<g transform="translate(850 520)"><path d="M0 0v25l6.4-5.6 4.4 10 4.6-2-4.4-9.8 8.6-.8z" fill="#111" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>'
@@ -155,7 +139,7 @@ def hero(lang: str) -> str:
 <clipPath id="screen"><path d="M0 {sh}V16a16 16 0 0 1 16-16h{sw - 32}a16 16 0 0 1 16 16v{sh - 16}z"/></clipPath>
 <clipPath id="grown">{moving}</clipPath>
 <clipPath id="open"><path {size}/></clipPath>
-<image id="panel" x="{xs[2] - full[3]}" y="0" width="{full[0] + full[3] * 2}" height="{full[1]}" xlink:href="{picture("panel" + lang, PANEL[0] + EAR * 2, (-EAR, 0, PANEL[0] + EAR, PANEL[1]))}"/>
+<image id="panel" x="{x - full[3]}" y="0" width="{full[0] + full[3] * 2}" height="{full[1]}" xlink:href="{picture("panel" + lang, PANEL[0] + EAR * 2, (-EAR, 0, PANEL[0] + EAR, PANEL[1]))}"/>
 </defs>
 <rect width="1200" height="{height}" rx="26" fill="url(#room)"/>
 <g font-family="{FONT}">
@@ -174,8 +158,7 @@ def hero(lang: str) -> str:
 <g fill="#fff" font-size="13"><circle cx="30" cy="15" r="5"/>{menu}<text x="{sw - 22}" y="20" text-anchor="end">10:24</text></g>
 <g transform="translate({sw - 92} 4) scale(0.02)">{FLAME}</g>
 <g class="moving"><g fill="#000">{moving}</g>
-<g clip-path="url(#grown)"><g>{show}<use xlink:href="#panel"/></g>
-<g opacity="0">{peeking}<g transform="translate({xs[1] + 12} 6) scale(0.0205)">{FLAME}</g></g>{title}</g>{mouse}</g>
+<g clip-path="url(#grown)"><g>{show}<use xlink:href="#panel"/></g></g>{mouse}</g>
 <g class="still" clip-path="url(#open)"><use xlink:href="#panel"/></g>
 </g></g></g>
 </svg>

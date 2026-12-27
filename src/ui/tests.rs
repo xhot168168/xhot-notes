@@ -12,6 +12,7 @@ use xhot_ui::{Accent, Appearance, Theme};
 
 use super::all_notes::AllNotesEvent;
 use super::tabs::TabEvent;
+use super::toast::Toast;
 #[cfg(unix)]
 use super::writing::SAVE_RETRY;
 use super::writing::{Failure, POLL, Saved, file_of};
@@ -19,12 +20,12 @@ use super::*;
 use crate::notch::cover::Cover;
 use crate::notch::{Cursor, Mouse, Screen};
 use crate::notes::NoteId;
-use crate::settings::PanelSize;
+use crate::settings::{PanelSize, Settings, Summon};
 use crate::shelf::Shelf;
 
-/// 鼠标停在哪，没有就是不在屏幕上。
+/// 鼠标停在哪，没有就是不在屏幕上；和一共按过几次。
 #[derive(Clone, Default)]
-struct Nobody(Rc<Cell<Option<(f32, f32)>>>);
+struct Nobody(Rc<Cell<Option<(f32, f32)>>>, Rc<Cell<u32>>);
 
 impl Eyes for Nobody {
     fn mouse(&mut self) -> Mouse {
@@ -34,6 +35,7 @@ impl Eyes for Nobody {
         });
         Mouse {
             at,
+            clicks: self.1.get(),
             ..Mouse::default()
         }
     }
@@ -441,6 +443,58 @@ fn deleting_can_be_undone_from_the_toast(cx: &mut TestAppContext) {
         .shell
         .update_in(cx, |shell, window, cx| shell.undo_delete(window, cx));
     assert_eq!(bench.active(cx), blank, "回到原来的标签");
+}
+
+#[gpui::test]
+fn the_undo_bar_shrinks_evenly_and_waits_for_the_mouse(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("countdown", cx);
+    bench.open(cx);
+    bench.open_fully(cx);
+    bench.shell.update(cx, |shell, cx| {
+        shell.say("没有撤销的".into(), false, cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("countdown").is_none());
+    bench.shell.update(cx, |shell, cx| {
+        shell.say("已删除「甲」".into(), true, cx);
+    });
+    let bar = |after: u64, cx: &mut VisualTestContext| {
+        wait(after, cx);
+        bench.shell.update(cx, |shell, cx| {
+            // 淡入按真实时间走，直接让它走完。
+            for _ in 0..100 {
+                shell.toast.as_mut().unwrap().tick(0.02);
+            }
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.debug_bounds("countdown").unwrap()
+    };
+    let full = bar(0, cx);
+    for part in [0.8, 0.6] {
+        let now = bar(1_000, cx);
+        assert_eq!(now.left(), full.left(), "左端不动");
+        let rest = now.size.width / full.size.width;
+        assert!((rest - part).abs() < 0.02, "{rest}");
+    }
+    bench
+        .shell
+        .update(cx, |shell, cx| shell.hover_toast(true, cx));
+    let held = bar(0, cx);
+    assert_eq!(bar(9_000, cx), held, "鼠标停在上面就不走");
+    bench
+        .shell
+        .update(cx, |shell, cx| shell.hover_toast(false, cx));
+    assert_eq!(bar(0, cx), held, "从停住的地方接着走");
+    let leaving = |cx: &mut VisualTestContext| {
+        bench.shell.read_with(cx, |shell, _| {
+            shell.toast.as_ref().is_none_or(Toast::is_leaving)
+        })
+    };
+    assert!(bar(2_900, cx).size.width < full.size.width * 0.04);
+    assert!(!leaving(cx));
+    wait(200, cx);
+    assert!(leaving(cx), "条走完，提示就走");
 }
 
 #[gpui::test]
@@ -981,7 +1035,7 @@ fn the_puff_moves_nothing_and_covers_no_other_words(cx: &mut TestAppContext) {
     let places = |cx: &mut VisualTestContext| BUTTONS.map(|name| cx.debug_bounds(name).unwrap());
     // 从冒出到快消失，字都在哪。
     let trip = |cx: &mut VisualTestContext| {
-        [0., 0.7, 0.6].map(|elapsed| {
+        [0., 0.5, 0.45].map(|elapsed| {
             bench.shell.update(cx, |shell, cx| {
                 shell.puff.get_or_insert_default().tick(elapsed);
                 cx.notify();
@@ -1098,6 +1152,38 @@ fn hover(
     cx.run_until_parked();
 }
 
+fn click_to_open(settings: &mut Settings) {
+    settings.summon = Summon::Click;
+}
+
+/// 点一下鼠标，刘海的动画走 `steps` 步。
+fn tap(bench: &Bench, at: Option<(f32, f32)>, steps: usize, cx: &mut VisualTestContext) {
+    bench.mouse.1.set(bench.mouse.1.get() + 1);
+    hover(bench, at, 0.01, steps, cx);
+}
+
+#[gpui::test]
+fn hovering_opens_without_showing_anything_in_the_notch(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("straight", cx);
+    bench.fill(&["买菜"], cx);
+    let top = Some((720., 10.));
+    hover(&bench, None, 1., 200, cx);
+    hover(&bench, top, 0.01, 20, cx);
+    let quiet = |cx: &mut VisualTestContext| {
+        assert!(cx.debug_bounds("headline").is_none());
+        bench.shell.read_with(cx, |shell, _| {
+            assert!(!shell.is_peeking() && shell.headline.is_none() && shell.flight.is_none());
+        });
+    };
+    quiet(cx);
+    hover(&bench, top, 0.2, 1, cx);
+    assert!(bench.shell.read_with(cx, |shell, _| shell.is_open()));
+    for _ in 0..40 {
+        quiet(cx);
+        hover(&bench, top, 0.01, 1, cx);
+    }
+}
+
 #[gpui::test]
 fn the_title_in_the_notch_lands_on_the_open_tab(cx: &mut TestAppContext) {
     let top = Some((720., 10.));
@@ -1110,6 +1196,7 @@ fn the_title_in_the_notch_lands_on_the_open_tab(cx: &mut TestAppContext) {
     {
         let (bench, cx) = Bench::new(&format!("headline-{at}"), cx);
         bench.fill(&titles, cx);
+        bench.change(cx, click_to_open);
         hover(&bench, None, 1., 200, cx);
         assert!(cx.debug_bounds("headline").is_none(), "平时不出现");
 
@@ -1120,7 +1207,7 @@ fn the_title_in_the_notch_lands_on_the_open_tab(cx: &mut TestAppContext) {
         });
 
         // 面板从来没画过，也知道往哪飞。
-        hover(&bench, top, 0.2, 1, cx);
+        tap(&bench, top, 1, cx);
         assert!(bench.shell.read_with(cx, |shell, _| shell.is_open()));
         let near = |a: Pixels, b: Pixels, slack: f32| (a - b).abs() < px(slack);
         let first = cx.debug_bounds("headline").unwrap();
@@ -1155,9 +1242,10 @@ fn the_title_in_the_notch_lands_on_the_open_tab(cx: &mut TestAppContext) {
 fn closing_on_the_way_gives_the_title_back(cx: &mut TestAppContext) {
     let (bench, cx) = Bench::new("headline-back", cx);
     bench.fill(&["买菜"], cx);
+    bench.change(cx, click_to_open);
     hover(&bench, None, 1., 200, cx);
     hover(&bench, Some((720., 10.)), 0.01, 200, cx);
-    hover(&bench, Some((720., 10.)), 0.2, 5, cx);
+    tap(&bench, Some((720., 10.)), 5, cx);
     bench.shell.update_in(cx, |shell, window, cx| {
         assert!(shell.flight.is_some());
         shell.dismiss_panel(window, cx);
