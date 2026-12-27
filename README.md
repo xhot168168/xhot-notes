@@ -2,36 +2,17 @@
   <img src="./assets/readme/hero.svg" width="100%" alt="XHot Notes：住在屏幕刘海里的笔记。动画里鼠标移到屏幕顶部，刘海展开成一块笔记面板，移开就收回去。">
 </p>
 
-<p align="center">
-  <a href="#下载">下载</a> ·
-  <a href="#怎么用">怎么用</a> ·
-  <a href="#笔记存在哪">笔记存在哪</a>
-</p>
+XHot Notes 是一个放在屏幕刘海里的笔记应用，支持 macOS 和 Windows。想记点什么的时候，把鼠标移到屏幕顶部，刘海就会展开成一块笔记面板。记完以后点一下别处，面板会收回去，你可以接着做刚才的事，不用来回切换窗口。
 
-XHot Notes 把笔记放进屏幕顶部的刘海，支持 macOS 和 Windows。鼠标移上去就展开，记完移开就收起，不用切换窗口。没有刘海的屏幕会在顶部画一个，也可以在设置里关掉。
+屏幕没有刘海也能用，XHot Notes 会在顶部中间画一个。不想看到它的话，可以在设置里关掉，屏幕顶边的中间仍然能唤起面板。
 
 <p align="center">
-  <img src="./assets/readme/features.svg" width="100%" alt="三个功能：文件拖到刘海上暂存，要用再拖走；标题和正文一起搜；8 种主题色，浅色深色，三档大小。">
+  <img src="./assets/readme/features.svg" width="100%" alt="三个功能的截图：文件可以先放在刘海里，要用再拖走；搜索时标题和正文一起搜；有 8 种主题颜色，支持浅色和深色。">
 </p>
-
-## 怎么用
-
-- **打开**：鼠标停在刘海上，或按快捷键：macOS 是 <kbd>⌃</kbd><kbd>⌥</kbd><kbd>N</kbd>，Windows 是 <kbd>Alt</kbd><kbd>Shift</kbd><kbd>N</kbd>。点进去写字后，点外面或按 <kbd>Esc</kbd> 才收起。
-- **写**：支持常用的 Markdown，输入时直接显示成样式。写算式时，在末尾打一个 `=` 就出结果。停下来会自动保存。
-- **换一篇**：点顶部的标签，或在触控板上左右滑。关掉标签只是收起来，在「全部笔记」里还能找到。
-- **发给别人**：把标签拖进聊天窗口或文件夹，拖出去的就是一个 `.md` 文件。
-- **右键标签**：重命名、复制或删除。删除的笔记会进废纸篓，也可以马上撤销。
-- **暂存文件**：把文件拖到刘海上松手，要用时再拖出去。这里只记下位置，不复制也不移动原文件。
-
-## 笔记存在哪
-
-每篇笔记是一个普通的 `.md` 文件，默认放在「文稿」（Windows 是「文档」）里的 `XHot Notes` 文件夹，可以在设置里换位置。用别的编辑器改了，这里会自动更新；两边同时改动时，两份都会留下。
-
-XHot Notes 不联网，也不收集任何数据。
 
 ## 下载
 
-当前版本 0.1.0，点击按钮直接下载：
+当前版本是 0.1.0，点击按钮就会开始下载。
 
 <p align="center">
   <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.0/xhot-notes-0.1.0-macos-apple-silicon.dmg"><img src="./assets/readme/download-macos-apple-silicon.svg" width="32%" alt="下载 macOS 版，Apple 芯片"></a>
@@ -39,16 +20,38 @@ XHot Notes 不联网，也不收集任何数据。
   <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.0/xhot-notes-0.1.0-windows-x64-setup.exe"><img src="./assets/readme/download-windows.svg" width="32%" alt="下载 Windows 版，64 位"></a>
 </p>
 
-需要 macOS 12 或 Windows 10 及以上。不确定 Mac 是哪种芯片，点屏幕左上角的苹果菜单 →「关于本机」查看。
+系统需要 macOS 12 或 Windows 10 以上。如果不确定 Mac 用的是哪种芯片，可以点屏幕左上角的苹果菜单，在「关于本机」里查看。
 
-- **macOS**：首次启动时右键点击应用，选择「打开」。如果仍然被拦截，前往「系统设置 → 隐私与安全性」，点「仍要打开」。
-- **Windows**：SmartScreen 提示时点「更多信息 → 仍要运行」。
+安装包还没有代码签名，所以第一次打开时会被系统拦下来，需要手动允许一次：
 
-打开后没有窗口，也不进程序坞，看屏幕顶部的刘海，或菜单栏、托盘里的小火苗。
+- **macOS**：把应用拖进「应用程序」，先打开一次，再到「系统设置 → 隐私与安全性」里点「仍要打开」。
+- **Windows**：看到 SmartScreen 的提示时，点「更多信息 → 仍要运行」。
+
+XHot Notes 打开后没有单独的窗口，程序坞和任务栏里也看不到它。把鼠标移到屏幕顶部的刘海上，或者点菜单栏、托盘里的小火苗，就能打开面板。
+
+## 使用方法
+
+**打开和收起。** 把鼠标停在刘海上，面板就会展开；如果只是看一眼，移开鼠标它就收回去。点进面板开始写字以后，它会一直开着，直到你点了别处或按下 <kbd>Esc</kbd>。你也可以用快捷键打开，macOS 是 <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>N</kbd>，Windows 是 <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>N</kbd>。
+
+**写笔记。** 编辑器支持常用的 Markdown，标题、待办和粗体这些格式在输入时就会显示出来。写算式时，在末尾打一个 `=`，后面会出现计算结果。停止输入半秒后，笔记会自动保存。
+
+**切换和整理。** 每篇打开的笔记是顶部的一个标签，点标签就能切换，也可以在触控板上左右滑动。关闭标签不会删除笔记，在「全部笔记」里还能找到它。右键点标签可以重命名、复制或删除，删错了可以马上撤销。
+
+**发给别人。** 把标签拖进聊天窗口或文件夹，得到的是这篇笔记的 `.md` 文件，原来的笔记不受影响。
+
+**暂存文件。** 把文件拖到刘海上松手，它就会留在面板里，要用的时候再拖出去。XHot Notes 只记住文件的位置，不会复制或移动原文件。
+
+## 笔记保存在哪里
+
+每篇笔记都是一个普通的 `.md` 文件，默认保存在「文稿」里的 `XHot Notes` 文件夹（Windows 是「文档」），你可以在设置里换成别的文件夹。
+
+用其他编辑器修改这些文件以后，XHot Notes 会自动更新内容。如果两边同时改了同一篇，两个版本都会保留下来。
+
+XHot Notes 不联网，也不收集任何数据。
 
 ## 从源码运行
 
-需要 [Rust](https://rustup.rs)。macOS 要装 Xcode，Windows 要装 Visual Studio 生成工具（含 Windows SDK）。
+需要先安装 [Rust](https://rustup.rs)。macOS 还需要 Xcode，Windows 还需要 Visual Studio 生成工具和 Windows SDK。
 
 ```bash
 cargo run --release
@@ -56,6 +59,6 @@ cargo run --release
 
 ## 许可
 
-代码以 [MIT](./LICENSE) 授权。XHot 形象和图标[不在授权范围内](./assets/brand/LICENSE.md)，发布自己的版本时请换成你自己的。
+代码使用 [MIT 许可](./LICENSE)。XHot 的形象和图标[不在授权范围内](./assets/brand/LICENSE.md)，如果你要发布自己的版本，请换成自己的图标和形象。
 
-交互参考了 [NotchNotes](https://github.com/oil-oil/NotchNotes)，没有使用它的代码和素材。
+交互设计参考了 [NotchNotes](https://github.com/oil-oil/NotchNotes)，没有使用它的代码和素材。
