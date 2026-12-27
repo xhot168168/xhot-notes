@@ -17,6 +17,9 @@ public static class Hand {
     [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr window, int x, int y, int w, int h, bool paint);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     public static uint Owner(IntPtr window) { uint id; GetWindowThreadProcessId(window, out id); return id; }
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window, uint which);
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr window, int index);
+    public static int ExtraStyleAt(int x, int y) { return GetWindowLong(GetAncestor(WindowFromPoint(new Spot { X = x, Y = y }), 2), -20); }
     public static uint OwnerAt(int x, int y) { return Owner(WindowFromPoint(new Spot { X = x, Y = y })); }
 }
 '@
@@ -97,6 +100,8 @@ Check '收着时四周不挡点击' ([Hand]::OwnerAt($middle, 200) -ne $app.Id)
 Slide $middle 200 $middle 8
 Start-Sleep -Milliseconds 900
 Shot '真鼠标悬停'
+# 工具窗口（0x80）不上任务栏，除非又标了 0x40000。
+Check '任务栏上没有它' ([Hand]::OwnerAt($middle, 200) -eq $app.Id -and ([Hand]::ExtraStyleAt($middle, 200) -band 0x40080) -eq 0x80)
 Check '悬停后展开，面板接鼠标' ([Hand]::OwnerAt($middle, 8) -eq $app.Id)
 Check '看得到面板' (Is-Open)
 Check '悬停不抢键盘' ([Hand]::GetForegroundWindow() -eq $front)

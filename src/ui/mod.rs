@@ -25,8 +25,9 @@ use futures::StreamExt as _;
 use futures::channel::mpsc;
 use futures::future::{self, Either};
 use gpui::{
-    ActivationPolicy, App, KeyBinding, Menu, MenuItem, OsAction, WindowBackgroundAppearance,
-    WindowBounds, WindowKind, WindowOptions, actions, bounds, point, prelude::*, px, size,
+    App, Application, KeyBinding, Menu, MenuItem, OsAction, WindowBackgroundAppearance,
+    WindowBounds, WindowKind, WindowOptions, WindowingRequest, actions, bounds, point, prelude::*,
+    px, size,
 };
 use xhot_ui::{Lang, shortcut, text_input};
 
@@ -87,12 +88,18 @@ fn bind_keys(cx: &mut App) {
     ]);
 }
 
+/// 程序本身，还没有启动。不进程序坞，也不出现在切换列表里。
+///
+/// 要在启动前就说好：GPUI 默认先登记成普通程序，启动后再改，程序坞里会闪一下。
+/// 「无界面」在 macOS 上只是这个意思，照样能开窗口；在 Windows 上没有作用。
+pub fn application() -> Application {
+    gpui_platform::application().with_windowing(WindowingRequest::Headless)
+}
+
 /// 打开刘海窗口。
 pub fn open(folders: Folders, eyes: Box<dyn Eyes>, cx: &mut App) {
     bind_keys(cx);
     cx.on_action(|_: &Quit, cx| cx.quit());
-    // 不进程序坞，也不出现在切换列表里。
-    cx.set_activation_policy(ActivationPolicy::Accessory);
 
     let settings = Settings::load(&folders.state);
     let area = Notch::window_size(&settings);

@@ -68,3 +68,8 @@ gpui_platform = { workspace = true, features = ["test-support"] }
 lto = "fat"
 codegen-units = 1
 strip = true
+
+# 要在主线程上启动真的程序，自己写 main。
+[[test]]
+name = "silent_launch"
+harness = false

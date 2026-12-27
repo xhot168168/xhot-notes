@@ -11,8 +11,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    ActivationPolicy, Bounds, Context, Div, HeadlessAppContext, Hsla, Task, Window, WindowBounds,
-    WindowKind, WindowOptions, black, div, point, prelude::*, px, rgb, size, white,
+    Bounds, Context, Div, HeadlessAppContext, Hsla, Task, Window, WindowBounds, WindowKind,
+    WindowOptions, black, div, point, prelude::*, px, rgb, size, white,
 };
 use xhot_notes::notch::motion::{OPEN, Spring};
 use xhot_notes::notch::platform;
@@ -260,8 +260,7 @@ fn main() {
         save(Path::new(&args.next().expect("要存到哪个目录")));
         return;
     }
-    gpui_platform::application().run(move |cx| {
-        cx.set_activation_policy(ActivationPolicy::Accessory);
+    xhot_notes::ui::application().run(move |cx| {
         let screens = platform::screens();
         let screen = screens.iter().find(|screen| screen.name.contains(&wanted));
         println!("{:?}", screen.expect("没有这块屏幕"));

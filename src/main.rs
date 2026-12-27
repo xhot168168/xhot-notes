@@ -33,5 +33,5 @@ fn main() {
         eprintln!("XHot Notes 已经在运行");
         return;
     }
-    gpui_platform::application().run(move |cx| ui::open(folders, ui::real_mouse(), cx));
+    ui::application().run(move |cx| ui::open(folders, ui::real_mouse(), cx));
 }

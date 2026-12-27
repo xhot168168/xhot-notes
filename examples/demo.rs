@@ -539,7 +539,7 @@ fn main() {
         fs::write(state.join("notes.json"), tabs).expect("写不了标签");
     }
     let notes = folders.notes.clone();
-    gpui_platform::application().run(move |cx| {
+    ui::application().run(move |cx| {
         let screens = platform::screens();
         let screen = screens
             .iter()
