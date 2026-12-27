@@ -31,10 +31,7 @@ The current version is 0.1.2. Click a button to download:
 
 Requires macOS 12 or Windows 10, or later. Not sure which chip your Mac has? Open the Apple menu in the top-left corner and choose “About This Mac”.
 
-The installers are not code-signed yet, so your system will block the app the first time and you’ll need to allow it once:
-
-- **macOS**: drag the app to Applications and open it once, then go to “System Settings → Privacy & Security” and click “Open Anyway”.
-- **Windows**: if SmartScreen appears, click “More info → Run anyway”.
+If it won’t open the first time, click “Open Anyway” in “System Settings → Privacy & Security” on macOS, or “More info → Run anyway” on Windows.
 
 XHot Notes has no regular window and doesn’t appear in the Dock or taskbar. To open the panel, move the pointer to the notch, or click the little flame in the menu bar or system tray.
 
