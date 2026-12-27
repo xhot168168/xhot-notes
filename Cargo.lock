@@ -6260,6 +6260,7 @@ dependencies = [
  "serde_json",
  "trash",
  "unicode-segmentation",
+ "windows 0.62.2",
  "windows-sys 0.61.2",
  "xhot-editor",
  "xhot-ui",
