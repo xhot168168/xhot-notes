@@ -1,5 +1,8 @@
 //! 界面：刘海窗口和里面的内容。
 
+pub mod mascot;
+pub mod tabs;
+
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -15,6 +18,8 @@ use xhot_editor::{Editor, EditorEvent};
 use xhot_ui::theme::blend;
 use xhot_ui::{Appearance, FONT, Lang, Theme, shortcut, text_input};
 
+use self::mascot::{Mascot, Mood};
+use self::tabs::{Tab, TabBar, TabEvent};
 use crate::i18n::texts;
 use crate::notch::hotkey::{self, Hotkey};
 use crate::notch::platform::{self, Native};
@@ -127,6 +132,8 @@ pub struct Shell {
     editor: Entity<Editor>,
     /// 编辑器里是哪一篇。和当前笔记对不上时绝不能存，否则会写进另一篇。
     shown: NoteId,
+    tabs: Entity<TabBar>,
+    mascot: Mascot,
     polled: Instant,
     focus: FocusHandle,
 
@@ -169,6 +176,18 @@ impl Shell {
         });
         set_menus(lang, cx);
 
+        let shell = cx.weak_entity();
+        let tabs = cx.new(|_| {
+            let file_of = move |id, cx: &mut App| {
+                let file = shell.update(cx, |this, _| this.library.file(id));
+                file.ok()?
+                    .inspect_err(|error| eprintln!("拖不出去：{error}"))
+                    .ok()
+            };
+            TabBar::new(shown, theme, lang, Box::new(file_of))
+        });
+        cx.subscribe(&tabs, |this, _, event, cx| this.on_tab(event, cx))
+            .detach();
         cx.subscribe_in(&editor, window, |this, _, event, window, cx| match event {
             EditorEvent::Changed => this.on_edit(window, cx),
             EditorEvent::Escaped => this.dismiss(window, cx),
@@ -211,6 +230,8 @@ impl Shell {
             library,
             editor,
             shown,
+            tabs,
+            mascot: Mascot::default(),
             polled: now,
             focus: cx.focus_handle(),
             system,
@@ -242,10 +263,59 @@ impl Shell {
 
     fn save(&mut self, cx: &mut Context<Self>) {
         self.pending_save = None;
-        if let Err(error) = self.library.save() {
-            eprintln!("保存失败：{error}");
+        let had_changes = self.library.is_dirty();
+        match self.library.save() {
+            Ok(()) if had_changes => self.mascot.set_mood(Mood::Happy),
+            Ok(()) => {}
+            Err(error) => {
+                eprintln!("保存失败：{error}");
+                self.mascot.set_mood(Mood::Worried);
+            }
         }
         cx.notify();
+    }
+
+    fn on_tab(&mut self, event: &TabEvent, cx: &mut Context<Self>) {
+        let library = &mut self.library;
+        let done = match event {
+            TabEvent::Activate(id) => {
+                library.activate(*id);
+                Ok(())
+            }
+            TabEvent::Close(id) => {
+                library.close(*id);
+                Ok(())
+            }
+            TabEvent::New => {
+                library.create("");
+                Ok(())
+            }
+            TabEvent::Reorder(id, to) => {
+                library.reorder(*id, *to);
+                Ok(())
+            }
+            TabEvent::Rename(id, name) => library.rename(*id, name).map(drop),
+            TabEvent::Duplicate(id) => {
+                let lang = self.settings.lang.unwrap_or_else(Lang::system);
+                library.duplicate(*id, texts(lang).copy_suffix).map(drop)
+            }
+            TabEvent::Delete(id) => library.delete(*id),
+        };
+        if let Err(error) = done {
+            eprintln!("没做成：{error}");
+        }
+        self.show_active(cx);
+    }
+
+    fn update_tabs(&self, cx: &mut Context<Self>) {
+        let library = &self.library;
+        let tabs = library.tabs().iter().map(|id| Tab {
+            id: *id,
+            title: library.title(*id),
+        });
+        let (tabs, active) = (tabs.collect(), library.active());
+        self.tabs
+            .update(cx, |bar, cx| bar.set_tabs(tabs, active, cx));
     }
 
     /// 切换、新建、关闭、删除笔记之后调用，让编辑器换成当前这一篇。
@@ -318,6 +388,7 @@ impl Shell {
             let lang = self.settings.lang.unwrap_or_else(Lang::system);
             self.editor
                 .update(cx, |editor, cx| editor.set_lang(lang, cx));
+            self.tabs.update(cx, |tabs, cx| tabs.set_lang(lang, cx));
             set_menus(lang, cx);
         }
         let settings = self.settings.clone();
@@ -340,7 +411,11 @@ impl Shell {
 
     /// 这时不能收回：组字、开着菜单、拖着东西。
     fn is_busy(&self, cx: &App) -> bool {
-        cx.has_active_drag() || self.editor.read(cx).is_busy()
+        cx.has_active_drag() || self.is_occupied(cx)
+    }
+
+    fn is_occupied(&self, cx: &App) -> bool {
+        self.editor.read(cx).is_busy() || self.tabs.read(cx).is_busy()
     }
 
     /// 让主循环马上看一眼，把排好的窗口操作执行掉。
@@ -353,7 +428,7 @@ impl Shell {
         let elapsed = self.watched.elapsed().as_secs_f32();
         self.watched = Instant::now();
         self.check_notes(window, cx);
-        let busy = self.editor.read(cx).is_busy();
+        let busy = self.is_occupied(cx);
         let dragging = cx.has_active_drag();
         let pause = self.react(window, cx, |this, _| {
             this.notch.watch(&mut *this.eyes, elapsed, busy, dragging)
@@ -416,6 +491,7 @@ impl Shell {
         let elapsed = self.drawn.elapsed().as_secs_f32();
         self.drawn = Instant::now();
         self.notch.tick(elapsed);
+        self.mascot.tick(elapsed);
         if let Some((from, since)) = self.theme_shift {
             let t = (since.elapsed().as_secs_f32() / THEME_SHIFT).min(1.);
             self.theme = from.blend(&self.target, t);
@@ -426,8 +502,9 @@ impl Shell {
             let theme = self.theme;
             self.editor
                 .update(cx, |editor, cx| editor.set_theme(theme, cx));
+            self.tabs.update(cx, |tabs, cx| tabs.set_theme(theme, cx));
         }
-        if self.notch.is_moving() || self.theme_shift.is_some() {
+        if self.notch.is_moving() || self.mascot.is_moving() || self.theme_shift.is_some() {
             window.request_animation_frame();
         }
     }
@@ -436,6 +513,7 @@ impl Shell {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.tick(window, cx);
+        self.update_tabs(cx);
         let theme = self.theme;
         let outline = self.notch.outline();
         let reveal = self.notch.reveal();
@@ -490,8 +568,16 @@ impl Render for Shell {
                                 .left(px((outline.width - panel.0) / 2.))
                                 .w(px(panel.0))
                                 .h(px(panel.1))
-                                .pt(px(inset))
-                                .child(self.editor.clone()),
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .pt(px(inset))
+                                        .bg(theme.text.opacity(0.07))
+                                        .child(self.tabs.clone()),
+                                )
+                                .child(div().flex_1().min_h_0().child(self.editor.clone())),
                         ),
                 )
             })

@@ -105,9 +105,10 @@ impl Notch {
         &self.screens
     }
 
-    /// 展开后内容要让开顶部多高：真刘海会挡住那一条。
+    /// 展开后内容要让开顶部多高。真刘海会挡住那一条，画的刘海已经变成面板了，不用让。
     pub fn top_inset(&self) -> f32 {
-        self.screen.as_ref().map_or(DRAWN, |s| s.size_of_notch()).1
+        let notch = self.screen.as_ref().and_then(|screen| screen.notch);
+        notch.map_or(6., |notch| notch.1)
     }
 
     pub fn is_moving(&self) -> bool {

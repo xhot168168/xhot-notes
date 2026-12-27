@@ -135,7 +135,7 @@ Windows 端 GPUI 有透明置顶窗口，但**还没在 Windows 上跑过**，�
 
 代码分成几块，各自能单独测试：
 
-- `crates/xhot-ui`：主题、涟漪、开关、图标、XHot 形象。先从 XHot Todo 搬来，稳定后两个项目共用。
+- `crates/xhot-ui`：主题、涟漪、开关、菜单、图标。先从 XHot Todo 搬来，稳定后两个项目共用。
 - `crates/editor`：编辑器，不知道刘海的存在。
 - `src/notch`：窗口、形状、唤起规则，分 macOS 和 Windows 两份实现。
 - `src/notes`：文件读写、标签、搜索。

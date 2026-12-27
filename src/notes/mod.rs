@@ -20,6 +20,13 @@ use state::{Record, State};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct NoteId(u64);
 
+impl NoteId {
+    /// 给界面元素当编号用。
+    pub fn number(self) -> u64 {
+        self.0
+    }
+}
+
 /// 列表和搜索结果里的一条。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Summary {
