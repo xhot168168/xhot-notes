@@ -3,7 +3,7 @@
 //!     cargo run --release --example demo -- <屏幕名片段> [keyboard]
 //!
 //! 环境变量 `XHOT_NOTES_DEMO` 换一段：不设是刘海的唤起规则，`panel` 是面板里的各个页面，
-//! `small` 是小号面板，`peek` 是探头，`shelf` 是暂存架。
+//! `small` 是小号面板，`peek` 是探头，`shelf` 是暂存架，`memory` 用来量内存。
 //!
 //! 到了值得看的时刻打印「看 名字」，配合截图脚本用。数据放在临时目录。
 //! 默认不真的拿走键盘；加上 `keyboard` 才拿，自动构建的机器上总是拿。
@@ -215,6 +215,19 @@ const SHELF: Script = &[
     (LetFilesGo, 0.3, ""),
     (Set(|s| s.panel = PanelSize::Small), 0.7, "小号暂存"),
     (Look, 0.3, "结束"),
+];
+
+/// 量内存用：每个阶段都停得够久。
+const MEMORY: Script = &[
+    (Move(0., 500.), 3., "收着"),
+    (Toggle, 0.1, "展开途中"),
+    (Look, 3., "展开停稳"),
+    (Keys("escape"), 10., "收起 10 秒后"),
+    (Toggle, 2., "再次展开"),
+    (Go(Page::Settings), 1.5, "设置"),
+    (Go(Page::Notes), 0.5, ""),
+    (Keys("escape"), 10., "又收起 10 秒后"),
+    (Look, 0.5, "结束"),
 ];
 
 const DROPPED: [&str; 4] = [
@@ -447,6 +460,7 @@ fn main() {
         Ok("small") => SMALL,
         Ok("peek") => PEEK,
         Ok("shelf") => SHELF,
+        Ok("memory") => MEMORY,
         _ => NOTCH,
     };
     let mut args = std::env::args().skip(1);
