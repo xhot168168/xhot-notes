@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="94 94 836 836" role="img" aria-label="XHot Notes">
+  <defs><linearGradient id="plate" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2C2C2F"/><stop offset="1" stop-color="#0B0B0C"/></linearGradient></defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#plate)"/>
+  <rect x="103" y="103" width="818" height="818" rx="182" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="6"/>
+  <g transform="translate(512 504) scale(0.88) translate(-512 -514)"><defs>
+    <path id="body" d="M512 940C322 940 180 812 180 636 180 500 268 440 262 306 260 272 290 260 314 284 346 318 380 350 410 372 462 322 494 240 480 138 476 98 508 78 538 104 640 200 668 298 732 378 792 452 844 522 844 636 844 812 702 940 512 940Z"/>
+    <clipPath id="clip"><use href="#body"/></clipPath>
+    <filter id="soft" filterUnits="userSpaceOnUse" x="62" y="0" width="900" height="1060" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="20"/></filter>
+  </defs>
+  <use href="#body" fill="#fff"/>
+  <g clip-path="url(#clip)"><use href="#body" fill="none" stroke="#fff" stroke-width="56" filter="url(#soft)"/></g>
+  <circle cx="366" cy="612" r="74" fill="none" stroke="#000" stroke-width="64"/><path d="M556 553H728M556 672H664" fill="none" stroke="#000" stroke-width="66" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>
