@@ -632,6 +632,7 @@ impl Shell {
             || self.swipe.is_moving() && !self.swipe.is_held()
             || self.shelf.is_moving()
             || self.toast.as_ref().is_some_and(Toast::is_moving)
+            || self.is_open() && self.toast.as_ref().is_some_and(Toast::is_counting)
             || self.puff.is_some()
             || rolling
             || sees_mascot && self.mascot.is_moving()

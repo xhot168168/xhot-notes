@@ -3,7 +3,7 @@
 //!     cargo run --release --example demo -- <屏幕名片段> [keyboard]
 //!
 //! 环境变量 `XHOT_NOTES_DEMO` 换一段：不设是刘海的唤起规则，`panel` 是面板里的各个页面，
-//! `small` 是小号面板，`peek` 是探头，`shelf` 是暂存架，`save`、`save-small`、
+//! `small` 是小号面板，`peek` 是探头，`shelf` 是暂存架，`undo` 是删除后的倒计时，`save`、`save-small`、
 //! `save-shelf`、`save-undo` 是存好后冒出的「已保存」，`memory`、`rest` 和
 //! `typing` 用来量内存，`readme` 和 `readme-en` 是 README 配图用的中英文深色画面。
 //!
@@ -277,6 +277,19 @@ const SAVE_SHELF: Script = &[
     (LetFilesGo, 1., ""),
     (Type("1"), 0.56, "有暂存架时刚冒出"),
     (Look, 0.05, "有暂存架时升到一半"),
+];
+
+/// 删除后的倒计时条，浅色和深色各看几个时刻。
+const UNDO: Script = &[
+    (Set(light), 0., ""),
+    (Move(0., 500.), 0.3, ""),
+    (Toggle, 0.8, ""),
+    (DeleteBlank, 0.4, "刚删除"),
+    (Look, 1.5, "倒计时过半"),
+    (Look, 1.3, "快没了"),
+    (Look, 1.2, "提示走了"),
+    (Set(dark), 0.6, ""),
+    (DeleteBlank, 1.5, "深色英文倒计时"),
 ];
 
 const SAVE_UNDO: Script = &[
@@ -628,6 +641,7 @@ fn main() {
         Ok("save-shelf") => SAVE_SHELF,
         Ok("save-undo") => SAVE_UNDO,
         Ok("shelf") => SHELF,
+        Ok("undo") => UNDO,
         Ok("memory") => MEMORY,
         Ok("rest") => REST,
         Ok("typing") => TYPING,

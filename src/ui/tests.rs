@@ -12,6 +12,7 @@ use xhot_ui::{Accent, Appearance, Theme};
 
 use super::all_notes::AllNotesEvent;
 use super::tabs::TabEvent;
+use super::toast::Toast;
 #[cfg(unix)]
 use super::writing::SAVE_RETRY;
 use super::writing::{Failure, POLL, Saved, file_of};
@@ -442,6 +443,58 @@ fn deleting_can_be_undone_from_the_toast(cx: &mut TestAppContext) {
         .shell
         .update_in(cx, |shell, window, cx| shell.undo_delete(window, cx));
     assert_eq!(bench.active(cx), blank, "回到原来的标签");
+}
+
+#[gpui::test]
+fn the_undo_bar_shrinks_evenly_and_waits_for_the_mouse(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("countdown", cx);
+    bench.open(cx);
+    bench.open_fully(cx);
+    bench.shell.update(cx, |shell, cx| {
+        shell.say("没有撤销的".into(), false, cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("countdown").is_none());
+    bench.shell.update(cx, |shell, cx| {
+        shell.say("已删除「甲」".into(), true, cx);
+    });
+    let bar = |after: u64, cx: &mut VisualTestContext| {
+        wait(after, cx);
+        bench.shell.update(cx, |shell, cx| {
+            // 淡入按真实时间走，直接让它走完。
+            for _ in 0..100 {
+                shell.toast.as_mut().unwrap().tick(0.02);
+            }
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.debug_bounds("countdown").unwrap()
+    };
+    let full = bar(0, cx);
+    for part in [0.8, 0.6] {
+        let now = bar(1_000, cx);
+        assert_eq!(now.left(), full.left(), "左端不动");
+        let rest = now.size.width / full.size.width;
+        assert!((rest - part).abs() < 0.02, "{rest}");
+    }
+    bench
+        .shell
+        .update(cx, |shell, cx| shell.hover_toast(true, cx));
+    let held = bar(0, cx);
+    assert_eq!(bar(9_000, cx), held, "鼠标停在上面就不走");
+    bench
+        .shell
+        .update(cx, |shell, cx| shell.hover_toast(false, cx));
+    assert_eq!(bar(0, cx), held, "从停住的地方接着走");
+    let leaving = |cx: &mut VisualTestContext| {
+        bench.shell.read_with(cx, |shell, _| {
+            shell.toast.as_ref().is_none_or(Toast::is_leaving)
+        })
+    };
+    assert!(bar(2_900, cx).size.width < full.size.width * 0.04);
+    assert!(!leaving(cx));
+    wait(200, cx);
+    assert!(leaving(cx), "条走完，提示就走");
 }
 
 #[gpui::test]
