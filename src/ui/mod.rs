@@ -162,7 +162,11 @@ impl Shell {
         let library = Library::open(&dir, &folders.state);
         let shown = library.active();
         let text = library.text(shown).to_owned();
-        let editor = cx.new(|cx| Editor::new(&text, theme, window, cx));
+        let editor = cx.new(|cx| {
+            let mut editor = Editor::new(&text, theme, window, cx);
+            editor.set_lang(lang, cx);
+            editor
+        });
         set_menus(lang, cx);
 
         cx.subscribe_in(&editor, window, |this, _, event, window, cx| match event {
@@ -311,7 +315,10 @@ impl Shell {
             self.hotkey.set(self.settings.hotkey.as_deref());
         }
         if self.settings.lang != old.lang {
-            set_menus(self.settings.lang.unwrap_or_else(Lang::system), cx);
+            let lang = self.settings.lang.unwrap_or_else(Lang::system);
+            self.editor
+                .update(cx, |editor, cx| editor.set_lang(lang, cx));
+            set_menus(lang, cx);
         }
         let settings = self.settings.clone();
         self.steer(window, cx, |notch, _| notch.set_settings(settings));

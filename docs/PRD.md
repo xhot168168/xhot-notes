@@ -116,7 +116,7 @@ Windows 端 GPUI 有透明置顶窗口，但**还没在 Windows 上跑过**，�
 
 - 沿用 XHot Todo 的主题系统：浅色、深色、8 个主题色、底色跟着染色、对比度自动达标、0.22 秒过渡。
 - 沿用日月开关、点击涟漪、中 / EN 切换。
-- 新增的菜单按 superim 的手感重写：高亮跟随选中项，松开才触发，淡出后再执行，方向键可选。
+- 新增的菜单按 superim 的手感重写：高亮跟随选中项，松开才触发，淡出后再执行，方向键可选。编辑器的 `/` 菜单除外：选中立即执行，不打断打字。
 - 长笔记滚动到头有回弹。
 
 ### 2.7 不做
@@ -129,7 +129,7 @@ Windows 端 GPUI 有透明置顶窗口，但**还没在 Windows 上跑过**，�
 |---|---|---|
 | 界面 | GPUI 0.3 | 和 XHot Todo 相同，原型已验证 |
 | 编辑器 | 在 XHot Todo 输入框的基础上自己写 | writ 已不用 GPUI 且只支持等宽字体；gpui-component 的输入框没有边写边排版 |
-| Markdown 解析 | pulldown-cmark（MIT） | 成熟，能给出每段文字的位置 |
+| Markdown 解析 | 自己逐行解析 | pulldown-cmark 会把相邻行并成一段，也认不出 `**说明：**后面` 这种中文常见的加粗，不适合边写边排版 |
 | 把标签拖成文件 | macOS 用 GPUI 自带的能力，Windows 用 `drag`（MIT / Apache-2.0） | GPUI 的 Windows 端没有实现；`drag` 走系统标准的文件拖放 |
 | 快捷键、托盘 | global-hotkey、tray-icon（MIT / Apache-2.0） | 两个平台都支持 |
 

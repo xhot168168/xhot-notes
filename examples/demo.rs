@@ -137,6 +137,15 @@ fn act(world: &RefCell<World>, step: &Do, cx: &mut AsyncApp) {
     }
 }
 
+const SAMPLE: &str = "# 今日计划
+- [x] 发布 XHot Todo
+- [ ] 写 **XHot Notes** 方案
+- [ ] 看 `GPUI` 弹窗
+> 灵感来了先记下，晚点再整理
+
+机票 1280 + 酒店 460 × 2 =
+";
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let wanted = args.next().unwrap_or_default();
@@ -146,6 +155,8 @@ fn main() {
         notes: state.join("notes"),
         state: state.clone(),
     };
+    std::fs::create_dir_all(&folders.notes).expect("建不了临时目录");
+    std::fs::write(folders.notes.join("今日计划.md"), SAMPLE).expect("写不了示例笔记");
     gpui_platform::application().run(move |cx| {
         let screens = platform::screens();
         let screen = screens
