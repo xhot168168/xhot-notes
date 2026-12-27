@@ -1,12 +1,15 @@
 //! 界面：开窗口、主循环和快捷键。面板本身在 [`shell`]，其余每个文件是面板的一部分。
 
 mod all_notes;
+#[cfg(windows)]
+mod drag_out;
 mod footer;
 mod keys;
 pub mod mascot;
 mod peek;
 mod picker;
 mod settings_page;
+mod shelf;
 mod shell;
 mod swipe;
 pub mod tabs;

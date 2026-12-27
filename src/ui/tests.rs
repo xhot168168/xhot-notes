@@ -16,6 +16,7 @@ use super::*;
 use crate::notch::cover::Cover;
 use crate::notch::{Mouse, Screen};
 use crate::notes::NoteId;
+use crate::shelf::Shelf;
 
 struct Nobody;
 
@@ -662,4 +663,68 @@ fn escape_leaves_a_tab_menu_or_rename_before_the_panel(cx: &mut TestAppContext) 
     assert!(bench.shown(cx).contains('乙'), "键盘回到正文");
     cx.simulate_keystrokes("escape");
     assert!(!busy(cx).0);
+}
+
+#[gpui::test]
+fn dropped_files_stay_on_the_shelf_until_taken_off(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("shelf", cx);
+    let files = ["图 1.png", "合同.pdf"].map(|name| bench.root.join(name));
+    for file in &files {
+        fs::write(file, "内容").unwrap();
+    }
+    bench.open(cx);
+    let on_shelf = |cx: &mut VisualTestContext| {
+        bench
+            .shell
+            .read_with(cx, |shell, _| shell.shelf.shelf.files().to_vec())
+    };
+    let position = gpui::point(px(crate::notch::MARGIN.0 + 200.), px(200.));
+    let drop = |cx: &mut VisualTestContext| {
+        let paths = gpui::ExternalPaths(files.iter().cloned().collect());
+        cx.simulate_event(gpui::FileDropEvent::Entered { position, paths });
+        bench
+            .shell
+            .read_with(cx, |shell, cx| assert!(shell.is_busy(cx), "拖着时不收"));
+        cx.simulate_event(gpui::FileDropEvent::Submit { position });
+        cx.run_until_parked();
+    };
+
+    // 在设置页也能放，放完回到笔记。
+    bench
+        .shell
+        .update_in(cx, |shell, window, cx| shell.go(Page::Settings, window, cx));
+    bench.settle(cx);
+    // 刚打过字也要接得住。
+    cx.simulate_keystrokes("left");
+    drop(cx);
+    assert_eq!(on_shelf(cx), files);
+    assert_eq!(bench.page(cx), Page::Notes);
+    drop(cx);
+    assert_eq!(on_shelf(cx), files, "同一个不重复放");
+    assert_eq!(Shelf::load(&bench.root).files(), files, "马上存盘");
+
+    bench
+        .shell
+        .update(cx, |shell, cx| shell.unshelve(&files[0], cx));
+    assert_eq!(on_shelf(cx), files[1..]);
+    bench.shell.update(cx, |shell, cx| shell.clear_shelf(cx));
+    assert!(on_shelf(cx).is_empty());
+    assert!(files.iter().all(|file| file.exists()), "原文件一直没动");
+}
+
+#[gpui::test]
+fn dragging_a_tab_back_in_does_not_shelve_it(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("shelf-self", cx);
+    bench.open(cx);
+    bench
+        .shell
+        .update(cx, |shell, _| shell.shelf.set_leaving(true));
+    bench.settle(cx);
+    let position = gpui::point(px(crate::notch::MARGIN.0 + 200.), px(200.));
+    let paths = gpui::ExternalPaths([bench.root.join("a.md")].into_iter().collect());
+    cx.simulate_event(gpui::FileDropEvent::Entered { position, paths });
+    cx.simulate_event(gpui::FileDropEvent::Submit { position });
+    bench.shell.read_with(cx, |shell, _| {
+        assert!(shell.shelf.shelf.files().is_empty());
+    });
 }

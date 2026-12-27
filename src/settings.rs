@@ -88,13 +88,18 @@ impl Settings {
     }
 
     pub fn save(&self, dir: &Path) -> io::Result<()> {
-        fs::create_dir_all(dir)?;
-        let temporary = dir.join("settings.json.tmp");
-        let mut file = fs::File::create(&temporary)?;
-        file.write_all(&serde_json::to_vec_pretty(self)?)?;
-        file.sync_all()?;
-        fs::rename(temporary, dir.join("settings.json"))
+        write_safely(dir, "settings.json", &serde_json::to_vec_pretty(self)?)
     }
+}
+
+/// 先写到旁边再换上去，中途断电也不会留下半个文件。
+pub(crate) fn write_safely(dir: &Path, name: &str, content: &[u8]) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    let temporary = dir.join(format!("{name}.tmp"));
+    let mut file = fs::File::create(&temporary)?;
+    file.write_all(content)?;
+    file.sync_all()?;
+    fs::rename(temporary, dir.join(name))
 }
 
 #[cfg(test)]

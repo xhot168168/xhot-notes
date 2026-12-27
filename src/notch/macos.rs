@@ -5,8 +5,8 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::{
-    NSEvent, NSPasteboard, NSPasteboardNameDrag, NSPasteboardTypeFileURL, NSScreen, NSView,
-    NSWindow, NSWindowAnimationBehavior, NSWindowCollectionBehavior, NSWindowStyleMask,
+    NSApplication, NSEvent, NSPasteboard, NSPasteboardNameDrag, NSPasteboardTypeFileURL, NSScreen,
+    NSView, NSWindow, NSWindowAnimationBehavior, NSWindowCollectionBehavior, NSWindowStyleMask,
 };
 use objc2_core_graphics::{
     CGEventSource, CGEventSourceStateID, CGEventType, CGWindowListCopyWindowInfo,
@@ -63,6 +63,13 @@ impl Native {
             Order::PassThrough(pass) => self.0.setIgnoresMouseEvents(*pass),
             Order::TakeKeyboard => self.0.makeKeyWindow(),
             Order::ReturnKeyboard => {
+                // 接住拖来的文件时，GPUI 会把整个应用换到前台。
+                if let Some(thread) = MainThreadMarker::new() {
+                    let app = NSApplication::sharedApplication(thread);
+                    if app.isActive() {
+                        app.deactivate();
+                    }
+                }
                 if self.0.isKeyWindow() {
                     // 收走再放回来，系统会把键盘还给前台应用的窗口。
                     self.0.orderOut(None);

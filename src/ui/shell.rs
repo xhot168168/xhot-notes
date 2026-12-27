@@ -17,6 +17,7 @@ use xhot_ui::{Appearance, FONT, Lang, Theme};
 use super::all_notes::AllNotes;
 use super::mascot::{Mascot, Mood};
 use super::settings_page::SettingsPage;
+use super::shelf::ShelfRow;
 use super::swipe::Swipe;
 use super::tabs::{self, TabBar};
 use super::toast::Toast;
@@ -32,6 +33,7 @@ use crate::notch::state::Notch;
 use crate::notch::{Eyes, MARGIN, Order, Screen};
 use crate::notes::{Library, NoteId};
 use crate::settings::Settings;
+use crate::shelf::Shelf;
 use crate::tray::{self, Tray};
 
 /// 换主题时颜色过渡多久，秒。
@@ -68,6 +70,7 @@ pub struct Shell {
     pub(super) all_notes: Entity<AllNotes>,
     pub(super) settings_page: SettingsPage,
     pub(super) toast: Option<Toast>,
+    pub(super) shelf: ShelfRow,
 
     page: Page,
     /// 滑出去的途中还要画着的那一页。
@@ -193,6 +196,7 @@ impl Shell {
         let mut shell = Self {
             notch: Notch::new(settings.clone()),
             settings,
+            shelf: ShelfRow::new(Shelf::load(&folders.state)),
             state_dir: folders.state,
             default_notes: folders.notes,
             notes_dir: dir,
@@ -427,13 +431,19 @@ impl Shell {
     }
 
     /// 这时不能收回：组字、开着菜单、拖着东西。
-    fn is_busy(&self, cx: &App) -> bool {
+    pub(super) fn is_busy(&self, cx: &App) -> bool {
         cx.has_active_drag() || self.is_occupied(cx)
+    }
+
+    /// 正把标签或暂存的文件往外拖。
+    pub(super) fn is_dragging_out(&self, cx: &App) -> bool {
+        self.shelf.is_busy() || self.tabs.read(cx).is_dragging()
     }
 
     pub(super) fn is_occupied(&self, cx: &App) -> bool {
         self.editor.read(cx).is_busy()
             || self.tabs.read(cx).is_busy()
+            || self.shelf.is_busy()
             || self.settings_page.is_recording()
             || self.all_notes.read(cx).is_composing(cx)
     }
@@ -493,6 +503,7 @@ impl Shell {
                 self.slide = Spring::new(0.);
             }
             self.toast_seen(cx);
+            self.check_shelf(cx);
         }
         if self.notch.is_engaged() && !engaged {
             self.focus_page(window, cx);
@@ -558,6 +569,7 @@ impl Shell {
         self.notch.tick(elapsed);
         self.slide.advance(elapsed, SLIDE, 1.);
         self.swipe.tick(elapsed);
+        self.shelf.tick(elapsed);
         if let Some(toast) = &mut self.toast {
             toast.tick(elapsed);
             if toast.is_gone() {
@@ -590,6 +602,7 @@ impl Shell {
         let moving = self.notch.is_moving()
             || self.slide.is_moving()
             || self.swipe.is_moving() && !self.swipe.is_held()
+            || self.shelf.is_moving()
             || self.toast.as_ref().is_some_and(Toast::is_moving)
             || sees_mascot && self.mascot.is_moving()
             || self.theme_shift.is_some()
@@ -686,7 +699,7 @@ impl Shell {
                 .pt(px(inset))
         };
         let bottom = if self.page == Page::Notes {
-            footer::HEIGHT + 10.
+            footer::HEIGHT + self.shelf.height() + 10.
         } else {
             16.
         };
@@ -700,6 +713,7 @@ impl Shell {
                         .opacity(notes)
                         .child(div().flex_none().child(self.tabs.clone()))
                         .child(self.render_editor(cx))
+                        .children(self.render_shelf(cx))
                         .child(self.render_footer(cx)),
                 )
             })
@@ -717,6 +731,7 @@ impl Shell {
                 })
             })
             .children(self.render_toast(bottom, cx))
+            .child(self.render_catcher(self.notch.outline().corner, cx))
     }
 }
 

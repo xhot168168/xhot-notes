@@ -19,6 +19,7 @@ const APPEAR: f32 = 0.14;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Card {
     pub name: SharedString,
+    badge: SharedString,
     /// 空笔记没有文件，拖出去什么也不会发生。
     pub empty: bool,
 }
@@ -28,6 +29,7 @@ impl Card {
         let name = file.and_then(Path::file_name);
         Self {
             name: name.map_or(label, |name| name.to_string_lossy().into_owned().into()),
+            badge: file.map_or("MD".into(), badge_of),
             empty: file.is_none(),
         }
     }
@@ -69,7 +71,7 @@ impl Card {
                     } else {
                         theme.on_accent
                     })
-                    .child("MD"),
+                    .child(self.badge.clone()),
             );
         if self.empty {
             card.border_dashed()
@@ -80,6 +82,15 @@ impl Card {
             card.shadow_lg()
                 .child(div().min_w_0().truncate().child(self.name.clone()))
         }
+    }
+}
+
+/// 用扩展名当标记，看一眼就知道是什么。
+pub fn badge_of(file: &Path) -> SharedString {
+    let kind = file.extension().map(|kind| kind.to_string_lossy());
+    match kind {
+        Some(kind) if kind.chars().count() <= 5 => kind.to_uppercase().into(),
+        _ => "…".into(),
     }
 }
 

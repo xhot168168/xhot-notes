@@ -5,5 +5,6 @@ pub mod i18n;
 pub mod notch;
 pub mod notes;
 pub mod settings;
+pub mod shelf;
 pub mod tray;
 pub mod ui;

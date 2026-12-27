@@ -2,11 +2,9 @@
 //!
 //! 位置全由自己算好再摆，这样宽度、换位、滚动才能一起平滑地动。
 
-mod card;
+pub(super) mod card;
 mod drag;
 mod layout;
-#[cfg(windows)]
-mod windows;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -300,6 +298,10 @@ impl TabBar {
     }
 
     /// 开着菜单、正在改名或拖动。这时面板不能收回。
+    pub fn is_dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+
     pub fn is_busy(&self) -> bool {
         self.menu.is_some() || self.rename.is_some() || self.drag.is_some()
     }

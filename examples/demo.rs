@@ -3,7 +3,7 @@
 //!     cargo run --release --example demo -- <屏幕名片段> [keyboard]
 //!
 //! 环境变量 `XHOT_NOTES_DEMO` 换一段：不设是刘海的唤起规则，`panel` 是面板里的各个页面，
-//! `small` 是小号面板，`peek` 是探头。
+//! `small` 是小号面板，`peek` 是探头，`shelf` 是暂存架。
 //!
 //! 到了值得看的时刻打印「看 名字」，配合截图脚本用。数据放在临时目录。
 //! 默认不真的拿走键盘；加上 `keyboard` 才拿，自动构建的机器上总是拿。
@@ -15,9 +15,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AsyncApp, Context, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels,
-    PlatformInput, Point, ScrollDelta, ScrollEvent, TouchPhase, Window, WindowHandle, point,
-    prelude::*, px,
+    AsyncApp, Context, ExternalPaths, FileDropEvent, Keystroke, Modifiers, MouseButton,
+    MouseDownEvent, MouseUpEvent, Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent,
+    TouchPhase, Window, WindowHandle, point, prelude::*, px,
 };
 use xhot_notes::notch::cover::Cover;
 use xhot_notes::notch::{Cursor, Eyes, MARGIN, Mouse, Screen, platform};
@@ -53,6 +53,9 @@ enum Do {
     ScrollBy(f32),
     /// 像别的程序那样删掉文件，路径相对笔记目录。
     RemoveFile(&'static str),
+    /// 从别处拖着示例文件到面板上，由程序内部派发。
+    CarryIn,
+    LetFilesGo,
     /// 笔记目录可不可写。
     Writable(bool),
     /// 拔掉演示用的屏幕；只有一块屏时没有效果。
@@ -178,6 +181,30 @@ const PEEK: Script = &[
     (Look, 0.2, "收起后探头"),
     (Move(0., 500.), 1.6, "又收好了"),
     (Look, 0.3, "结束"),
+];
+
+const SHELF: Script = &[
+    (Set(light), 0., ""),
+    (Move(0., 500.), 0.3, ""),
+    (Toggle, 0.7, ""),
+    (CarryIn, 0.3, "拖着文件到面板上"),
+    (LetFilesGo, 0.1, "正在长出"),
+    (Look, 0.6, "放好了"),
+    (RemoveFile("../合同 2026 终稿.pdf"), 0.2, ""),
+    (Keys("escape"), 0.6, ""),
+    (Toggle, 0.8, "原文件不见了"),
+    (Set(dark), 0.6, "深色暂存"),
+    (CarryIn, 0.3, "深色拖入"),
+    (LetFilesGo, 0.3, ""),
+    (Set(|s| s.panel = PanelSize::Small), 0.7, "小号暂存"),
+    (Look, 0.3, "结束"),
+];
+
+const DROPPED: [&str; 4] = [
+    "../截图 1.png",
+    "../合同 2026 终稿.pdf",
+    "../一个名字特别特别长的会议录音文件.m4a",
+    "../Makefile",
 ];
 
 struct World {
@@ -327,6 +354,21 @@ fn act(world: &RefCell<World>, step: &Do, cx: &mut AsyncApp) {
                     .update(cx, |_, cx| cx.emit(TabEvent::Delete(blank)));
             });
         }
+        CarryIn => {
+            let paths = DROPPED.map(|file| world.notes.join(file));
+            drop(world);
+            let position = inside(200., 200.);
+            let paths = ExternalPaths(paths.into_iter().collect());
+            let event = FileDropEvent::Entered { position, paths };
+            send(PlatformInput::FileDrop(event), cx);
+        }
+        LetFilesGo => {
+            let paths = DROPPED.map(|file| world.notes.join(file));
+            drop(world);
+            // 不发真的松手：GPUI 会把应用换到前台，打断正在用电脑的人。
+            send(PlatformInput::FileDrop(FileDropEvent::Exited), cx);
+            with(cx, |shell, window, cx| shell.shelve(&paths, window, cx));
+        }
         RemoveFile(file) => fs::remove_file(world.notes.join(file)).expect("删不掉示例文件"),
         Writable(on) => {
             let mut rights = fs::metadata(&world.notes)
@@ -379,6 +421,7 @@ fn main() {
         Ok("panel") => PANEL,
         Ok("small") => SMALL,
         Ok("peek") => PEEK,
+        Ok("shelf") => SHELF,
         _ => NOTCH,
     };
     let mut args = std::env::args().skip(1);
@@ -392,6 +435,9 @@ fn main() {
     fs::create_dir_all(&folders.notes).expect("建不了临时目录");
     fs::write(folders.notes.join("今日计划.md"), SAMPLE).expect("写不了示例笔记");
     if !std::ptr::eq(script, NOTCH) {
+        for file in DROPPED {
+            fs::write(folders.notes.join(file), "示例").expect("写不了示例文件");
+        }
         for (file, text) in OTHERS {
             fs::write(folders.notes.join(file), text).expect("写不了示例笔记");
         }

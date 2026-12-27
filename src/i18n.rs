@@ -90,6 +90,15 @@ pub struct Texts {
     pub close_tab: &'static str,
     /// 拖动空笔记的标签时，写在卡片上。
     pub no_file: &'static str,
+
+    /// 拖着文件到面板上时的提示。
+    pub shelf_drop: &'static str,
+    pub shelf_drop_more: &'static str,
+    pub shelf_clear: &'static str,
+    pub shelf_remove: &'static str,
+    pub shelf_missing: &'static str,
+    /// 参数是最多放几个、有几个没放进来。
+    pub shelf_full: fn(usize, usize) -> String,
 }
 
 const ZH: Texts = Texts {
@@ -179,6 +188,13 @@ const ZH: Texts = Texts {
     new_note: "新建笔记",
     close_tab: "关闭标签",
     no_file: "空笔记，还没有文件",
+
+    shelf_drop: "松手暂存",
+    shelf_drop_more: "只记下位置，原文件不动",
+    shelf_clear: "清空暂存",
+    shelf_remove: "从暂存里拿掉",
+    shelf_missing: "找不到原文件了，可能被移走或删除",
+    shelf_full: |limit, refused| format!("最多暂存 {limit} 个，有 {refused} 个没放进来"),
 };
 
 const EN: Texts = Texts {
@@ -270,6 +286,13 @@ const EN: Texts = Texts {
     new_note: "New note",
     close_tab: "Close tab",
     no_file: "Empty note, no file yet",
+
+    shelf_drop: "Drop to keep here",
+    shelf_drop_more: "Originals stay where they are",
+    shelf_clear: "Clear shelf",
+    shelf_remove: "Remove from shelf",
+    shelf_missing: "The original was moved or deleted",
+    shelf_full: |limit, refused| format!("The shelf holds {limit}; {refused} did not fit"),
 };
 
 pub fn texts(lang: Lang) -> &'static Texts {

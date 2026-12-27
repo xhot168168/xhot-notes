@@ -38,6 +38,8 @@ pub const TASK: &str = icon!(
 );
 pub const NOTES: &str =
     icon!(r#"<path d="M9 6.5h10.5M9 12h10.5M9 17.5h10.5M4.6 6.5h.1M4.6 12h.1M4.6 17.5h.1"/>"#);
+pub const TRAY: &str =
+    icon!(r#"<path d="M12 4v9.5M8 9.8l4 4 4-4M4.5 14.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/>"#);
 pub const SEARCH: &str =
     icon!(r#"<circle cx="10.8" cy="10.8" r="5.8"/><path d="m15.2 15.2 4.3 4.3"/>"#);
 pub const GEAR: &str = icon!(

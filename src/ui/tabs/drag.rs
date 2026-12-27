@@ -313,7 +313,7 @@ impl TabBar {
             if !bar.update(cx, waiting).unwrap_or(false) {
                 return;
             }
-            if let Err(error) = super::windows::drag_file(&file) {
+            if let Err(error) = crate::ui::drag_out::drag_file(&file) {
                 eprintln!("拖不出去：{error}");
             }
             let _ = bar.update(cx, |bar, cx| bar.end_drag(cx));
