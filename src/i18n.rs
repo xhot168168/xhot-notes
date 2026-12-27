@@ -86,7 +86,10 @@ pub struct Texts {
     pub version: &'static str,
 
     pub tray_open: &'static str,
-    pub tray_new: &'static str,
+    pub new_note: &'static str,
+    pub close_tab: &'static str,
+    /// 拖动空笔记的标签时，写在卡片上。
+    pub no_file: &'static str,
 }
 
 const ZH: Texts = Texts {
@@ -173,7 +176,9 @@ const ZH: Texts = Texts {
     version: "版本",
 
     tray_open: "打开",
-    tray_new: "新建笔记",
+    new_note: "新建笔记",
+    close_tab: "关闭标签",
+    no_file: "空笔记，还没有文件",
 };
 
 const EN: Texts = Texts {
@@ -262,7 +267,9 @@ const EN: Texts = Texts {
     version: "Version",
 
     tray_open: "Open",
-    tray_new: "New note",
+    new_note: "New note",
+    close_tab: "Close tab",
+    no_file: "Empty note, no file yet",
 };
 
 pub fn texts(lang: Lang) -> &'static Texts {

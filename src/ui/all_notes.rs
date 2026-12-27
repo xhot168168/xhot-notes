@@ -354,7 +354,7 @@ mod tests {
     fn hits_ignore_case_and_keep_offsets() {
         assert_eq!(hits("看 GPUI 和 gpui", "gpui"), [4..8, 13..17]);
         assert_eq!(hits("番茄炒番茄", "番茄"), [0..6, 9..15]);
-        assert_eq!(hits("İx", "x"), [2..3], "变小写会变长的字");
+        assert_eq!(hits("İx x", "x"), [2..3, 4..5], "变小写会变长的字");
         assert!(hits("番茄", "").is_empty());
         assert!(hits("番", "番茄").is_empty());
     }

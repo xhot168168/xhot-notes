@@ -52,11 +52,10 @@ impl Tray {
             .with_menu_on_left_click(false)
             .with_tooltip("XHot Notes");
         // 模板图由 macOS 按菜单栏的深浅上色。
-        let builder = if cfg!(target_os = "macos") {
-            builder.with_icon_templated(picture()?)
-        } else {
-            builder.with_icon(picture()?)
-        };
+        #[cfg(target_os = "macos")]
+        let builder = builder.with_icon_templated(picture()?);
+        #[cfg(not(target_os = "macos"))]
+        let builder = builder.with_icon(picture()?);
         let icon = builder.build()?;
 
         let send = Arc::new(send);
@@ -93,7 +92,7 @@ impl Tray {
 
 fn labels(lang: Lang) -> [&'static str; 4] {
     let texts = texts(lang);
-    [texts.tray_open, texts.tray_new, texts.settings, texts.quit]
+    [texts.tray_open, texts.new_note, texts.settings, texts.quit]
 }
 
 fn picture() -> Result<Icon, Box<dyn std::error::Error>> {
@@ -119,8 +118,10 @@ fn decode(data: &[u8]) -> Result<(Vec<u8>, u32, u32), png::DecodingError> {
     pixels.truncate(info.buffer_size());
     if info.color_type == png::ColorType::GrayscaleAlpha {
         pixels = pixels
-            .chunks_exact(2)
-            .flat_map(|pixel| [pixel[0], pixel[0], pixel[0], pixel[1]])
+            .as_chunks()
+            .0
+            .iter()
+            .flat_map(|&[gray, alpha]| [gray, gray, gray, alpha])
             .collect();
     }
     Ok((pixels, info.width, info.height))

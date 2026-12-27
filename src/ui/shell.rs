@@ -724,6 +724,10 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.tick(window, cx);
         self.update_tabs(cx);
+        // 点标签或空白处时，焦点会落到最外层，转给这一页该收键盘的地方。
+        if self.focus.is_focused(window) {
+            self.focus_page(window, cx);
+        }
         let theme = self.theme;
         let outline = self.notch.outline();
         let reveal = self.notch.reveal();

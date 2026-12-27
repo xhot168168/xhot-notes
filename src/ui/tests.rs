@@ -9,7 +9,9 @@ use gpui::{
 use xhot_ui::{Accent, Appearance, Theme};
 
 use super::tabs::TabEvent;
-use super::writing::{POLL, SAVE_DELAY, SAVE_RETRY, Saved};
+use super::writing::{POLL, SAVE_DELAY};
+#[cfg(unix)]
+use super::writing::{SAVE_RETRY, Saved};
 use super::*;
 use crate::notch::cover::Cover;
 use crate::notch::{Mouse, Screen};
@@ -585,4 +587,46 @@ fn failed_saves_say_why(cx: &mut TestAppContext) {
     bench
         .shell
         .read_with(cx, |shell, _| assert!(matches!(shell.saved, Saved::Yes)));
+}
+
+#[gpui::test]
+fn escape_leaves_a_tab_menu_or_rename_before_the_panel(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("tab-menu", cx);
+    bench.fill(&["甲"], cx);
+    bench.open(cx);
+    let busy = |cx: &mut VisualTestContext| {
+        bench
+            .shell
+            .read_with(cx, |shell, cx| (shell.is_open(), shell.is_occupied(cx)))
+    };
+    let tab = gpui::point(px(crate::notch::MARGIN.0 + 34.), px(20.));
+    let menu = |cx: &mut VisualTestContext| {
+        cx.simulate_mouse_down(tab, gpui::MouseButton::Right, Modifiers::none());
+        cx.simulate_mouse_up(tab, gpui::MouseButton::Right, Modifiers::none());
+    };
+    let fade = |cx: &mut VisualTestContext| {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(200));
+        cx.run_until_parked();
+    };
+    cx.simulate_click(tab, Modifiers::none());
+    cx.simulate_input("丙");
+    assert!(bench.shown(cx).contains('丙'), "点标签后接着能打字");
+
+    menu(cx);
+    assert_eq!(busy(cx), (true, true), "菜单开着");
+    cx.simulate_keystrokes("escape");
+    fade(cx);
+    assert_eq!(busy(cx), (true, false), "只关菜单");
+
+    menu(cx);
+    cx.simulate_keystrokes("down enter");
+    fade(cx);
+    assert_eq!(busy(cx), (true, true), "正在改名");
+    cx.simulate_keystrokes("escape");
+    assert_eq!(busy(cx), (true, false), "只退出改名");
+    cx.simulate_input("乙");
+    assert!(bench.shown(cx).contains('乙'), "键盘回到正文");
+    cx.simulate_keystrokes("escape");
+    assert!(!busy(cx).0);
 }
