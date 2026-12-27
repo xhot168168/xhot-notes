@@ -2,6 +2,10 @@
 
 [简体中文](./CHANGELOG.md) | English
 
+## 0.1.2 · 2026-12-28
+
+- macOS: fixed typing not reaching the note after you click into it, most noticeably with a Chinese input method.
+
 ## 0.1.1 · 2026-12-28
 
 - When set to open on hover, the panel now grows straight out of the notch, without widening first or showing XHot and the title.

@@ -3,7 +3,7 @@ members = ["crates/*"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.101"
 license = "MIT"
@@ -72,4 +72,8 @@ strip = true
 # 要在主线程上启动真的程序，自己写 main。
 [[test]]
 name = "silent_launch"
+harness = false
+
+[[test]]
+name = "keyboard"
 harness = false
