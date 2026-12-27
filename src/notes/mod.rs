@@ -204,7 +204,7 @@ impl Library {
         match scan {
             Ok(scan) => {
                 disk::clean(dir);
-                library.load(&scan, &State::load(state_dir));
+                library.load(&scan, &State::load(state_dir, dir));
             }
             Err(error) => {
                 eprintln!("读不到笔记目录：{error}");
@@ -868,7 +868,7 @@ impl Library {
         if self.remembered.as_ref() == Some(&state) {
             return;
         }
-        match state.save(&self.state_dir) {
+        match state.save(&self.state_dir, &self.dir) {
             Ok(()) => self.remembered = Some(state),
             Err(error) => eprintln!("记不下标签状态：{error}"),
         }
@@ -888,6 +888,7 @@ impl Library {
     }
 }
 
+#[cfg(not(test))]
 fn discard(path: &Path) -> io::Result<()> {
     #[allow(unused_mut)]
     let mut trash = trash::TrashContext::default();
@@ -932,4 +933,12 @@ fn excerpt(text: &str, title: &str, query: &str) -> String {
     let body: String = line.chars().skip(start).take(LENGTH).collect();
     let dots = if start > 0 { "…" } else { "" };
     format!("{dots}{}", body.trim())
+}
+
+/// 测试时丢进笔记目录旁边的「trash」，无论从哪里删都碰不到用户真正的废纸篓。
+#[cfg(test)]
+fn discard(path: &Path) -> io::Result<()> {
+    let trash = path.with_file_name("../trash");
+    std::fs::create_dir_all(&trash)?;
+    std::fs::rename(path, trash.join(path.file_name().unwrap_or_default()))
 }

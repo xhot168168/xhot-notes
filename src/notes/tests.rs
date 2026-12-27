@@ -827,6 +827,18 @@ fn broken_state_is_set_aside() {
 // 标签
 
 #[test]
+fn each_folder_keeps_its_own_tabs() {
+    let desk = Desk::new("folders");
+    let state = desk.root.join("state");
+    let open = |name: &str| Library::open(&desk.root.join(name), &state);
+    let mut home = open("home");
+    write(&mut home, "一");
+    write(&mut home, "二");
+    write(&mut open("work"), "别处");
+    assert_eq!(titles(&open("home")), ["一", "二"]);
+}
+
+#[test]
 fn tabs_survive_a_restart() {
     let desk = Desk::new("tabs");
     let mut library = desk.open();

@@ -297,6 +297,39 @@ fn tabs_can_be_driven_from_the_keyboard(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_written_note_comes_back_whole(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("undo-written", cx);
+    bench.open(cx);
+    bench.write("# 甲\n甲的内容", cx);
+    bench.shell.update(cx, |shell, cx| {
+        shell.on_tab(&TabEvent::New, cx);
+        shell.on_tab(&TabEvent::Reorder(shell.library.active(), 0), cx);
+    });
+    bench.write("# 乙\n乙的内容", cx);
+    let note = bench.shell.read_with(cx, |shell, _| shell.library.active());
+    // 没等自动保存就删，最后打的字也要能找回来。
+    bench
+        .shell
+        .update(cx, |shell, cx| shell.on_tab(&TabEvent::Delete(note), cx));
+    assert!(!bench.note("乙.md").exists());
+    assert!(bench.root.join("trash/乙.md").exists());
+    assert_eq!(bench.shown(cx), "# 甲\n甲的内容");
+
+    bench
+        .shell
+        .update_in(cx, |shell, window, cx| shell.undo_delete(window, cx));
+    assert_eq!(bench.shown(cx), "# 乙\n乙的内容");
+    assert_eq!(
+        fs::read_to_string(bench.note("乙.md")).unwrap(),
+        "# 乙\n乙的内容"
+    );
+    let first = bench
+        .shell
+        .read_with(cx, |shell, _| shell.library.tabs()[0]);
+    assert_eq!(first, note, "回到原来的位置");
+}
+
+#[gpui::test]
 fn deleting_can_be_undone_from_the_toast(cx: &mut TestAppContext) {
     let (bench, cx) = Bench::new("undo", cx);
     let ids = bench.fill(&["甲"], cx);

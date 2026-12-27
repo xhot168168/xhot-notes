@@ -27,12 +27,22 @@ pub struct Record {
     pub key: u64,
 }
 
+/// 每个笔记文件夹各记一份，换走再换回来时原来的标签还在。
+type Folders = BTreeMap<String, State>;
+
 impl State {
-    /// 读不懂就改名留底，用默认值。
-    pub fn load(dir: &Path) -> Self {
+    /// 文件夹 `notes` 的状态，记在 `dir` 里。
+    pub fn load(dir: &Path, notes: &Path) -> Self {
+        Self::load_all(dir)
+            .remove(&*notes.to_string_lossy())
+            .unwrap_or_default()
+    }
+
+    /// 读不懂就改名留底，从头开始。
+    fn load_all(dir: &Path) -> Folders {
         let path = dir.join(FILE);
         let read = match fs::read(&path) {
-            Err(error) if error.kind() == ErrorKind::NotFound => return Self::default(),
+            Err(error) if error.kind() == ErrorKind::NotFound => return Folders::new(),
             read => read,
         };
         let parsed = read.and_then(|bytes| Ok(serde_json::from_slice(&bytes)?));
@@ -45,15 +55,17 @@ impl State {
             if let Some(backup) = backup {
                 let _ = fs::rename(&path, backup);
             }
-            Self::default()
+            Folders::new()
         })
     }
 
-    pub fn save(&self, dir: &Path) -> io::Result<()> {
+    pub fn save(&self, dir: &Path, notes: &Path) -> io::Result<()> {
         fs::create_dir_all(dir)?;
+        let mut all = Self::load_all(dir);
+        all.insert(notes.to_string_lossy().into_owned(), self.clone());
         let temporary = dir.join("notes.json.tmp");
         // 不等落盘：每次切标签都会写，断电时最坏只是丢标签顺序。
-        fs::write(&temporary, serde_json::to_vec_pretty(self)?)?;
+        fs::write(&temporary, serde_json::to_vec_pretty(&all)?)?;
         fs::rename(temporary, dir.join(FILE))
     }
 }
