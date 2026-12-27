@@ -4,10 +4,8 @@ use gpui::{Bounds, Pixels, Point};
 
 /// 标签最窄多少，还能认出两个字。
 pub const MIN: f32 = 60.;
-/// 标题再短也有这么宽。
-pub const BASE: f32 = 107.;
-/// 标题再长也不超过这么宽，不然一个标签就占满整条。
-pub const MAX: f32 = 200.;
+/// 标题最多露出多宽，不然一个标签就占满整条。
+pub const TITLE: f32 = 107.;
 
 /// 一个标签想要多宽。
 #[derive(Clone, Copy, Debug, PartialEq)]

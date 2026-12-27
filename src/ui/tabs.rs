@@ -51,7 +51,9 @@ const CLOSE_GAP: (f32, f32) = (4., 8.);
 const CLOSE_GAP_NARROW: (f32, f32) = (2., 4.);
 /// 标题放不下时，右端多长的一段渐隐。
 const FADE: f32 = 18.;
-/// 比这窄的标签悬停时不出 ×，不然标题就看不见了。
+/// 比原本窄这么多就算压到底了。
+const SQUEEZE: f32 = 47.;
+/// 压得比这窄的标签悬停时不出 ×，不然标题就看不见了。
 const ROOM_FOR_CLOSE: f32 = 84.;
 /// 改名时至少这么宽，不然没法打字。
 const RENAMING: f32 = 160.;
@@ -112,6 +114,12 @@ struct Slot {
 }
 
 impl Slot {
+    /// 不挤的时候有多宽：跟着标题走，两侧留白，右边给 × 留位置。
+    fn natural(&self) -> f32 {
+        let title = self.text_width.unwrap_or(0.).min(layout::TITLE);
+        (LEFT + title + CLOSE_GAP.0 + CLOSE + CLOSE_GAP.1).max(layout::MIN)
+    }
+
     fn new(tab: &Tab) -> Self {
         Self {
             id: tab.id,
@@ -549,10 +557,8 @@ impl TabBar {
                 floor: *width,
             };
         }
-        let text = slot.text_width.unwrap_or(0.);
         Want {
-            natural: (LEFT + text + CLOSE_GAP.0 + CLOSE + CLOSE_GAP.1)
-                .clamp(layout::BASE, layout::MAX),
+            natural: slot.natural(),
             floor: layout::MIN,
         }
     }
@@ -685,8 +691,8 @@ impl TabBar {
         let rename = self.rename.as_ref().filter(|rename| rename.id == id);
 
         let glow = slot.glow();
-        // 越窄越难看清，底色深一点。
-        let narrow = ((layout::BASE - width) / (layout::BASE - layout::MIN)).clamp(0., 1.);
+        // 压得越窄越难看清，底色深一点。
+        let narrow = ((slot.natural() - width) / SQUEEZE).clamp(0., 1.);
         let shade = (0.06 + 0.04 * narrow) * glow;
         let fill = if active {
             theme.background
@@ -700,7 +706,7 @@ impl TabBar {
             0.
         } else if active {
             1.
-        } else if width >= ROOM_FOR_CLOSE {
+        } else if narrow == 0. || width >= ROOM_FOR_CLOSE {
             glow
         } else {
             0.

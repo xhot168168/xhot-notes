@@ -246,7 +246,7 @@ fn dragged_tab_stays_under_the_mouse_within_the_bar(cx: &mut TestAppContext) {
     test.hold(from);
     test.pull(from + point(px(30.), px(3.)));
     assert_eq!(test.at(0).left(), home.left() + px(30.));
-    test.pull(from - point(px(60.), px(0.)));
+    test.pull(from - point(px(40.), px(0.)));
     assert_eq!(test.at(0).left(), home.left(), "不超出两端");
 }
 
@@ -323,10 +323,10 @@ fn an_empty_note_has_nothing_to_drag_out(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn widths_wait_while_closing_in_a_row(cx: &mut TestAppContext) {
-    let titles = ["一", "二", "三", "四", "五", "六"];
+    let titles = ["一二三四五六"; 6];
     let mut test = Test::new("freeze", &titles, cx);
     let width = test.at(0).size.width;
-    assert!(width < px(layout::BASE), "六个放不下，已经压过");
+    assert!(width < px(80.), "六个放不下，已经压过：{width:?}");
     let at = test.cross(5);
     test.cx.simulate_mouse_move(at, None, Modifiers::none());
     test.click(at);
