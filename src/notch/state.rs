@@ -19,8 +19,10 @@ const NEAR: f32 = 200.;
 const STILL: f32 = 0.5;
 /// 多久重新看一次显示器和刘海底下的窗口，秒。
 const CHECK: f32 = 1.;
-/// 点击模式下鼠标碰到真刘海时，往下多出多高的一行放 XHot 和标题：硬件挡着的地方看不见。
-pub const PEEK_DOWN: f32 = 28.;
+/// 点击模式下鼠标停上来时变宽、变高多少，好放下 XHot 和标题。
+const PEEK: (f32, f32) = (64., 2.);
+/// 真刘海中间放不了东西，要更宽，右边那截才放得下几个字的标题。
+const PEEK_REAL: f32 = 176.;
 /// 缩成细边或平时看不见时，鼠标碰到后比细边高出多少。
 const EDGE_GROWS: f32 = 2.;
 /// 收起后告知一件事时变宽多少、停留几秒。两侧要各放得下三个小字。
@@ -134,6 +136,12 @@ impl Notch {
     /// 比静止时每侧宽出多少，那里才看得见东西：真刘海中间是一块硬件。
     pub fn side(&self) -> f32 {
         ((self.width.value - self.resting_size().0) / 2.).max(0.)
+    }
+
+    /// 等着点、停稳时每侧宽出多少。
+    pub fn peek_side(&self) -> f32 {
+        let width = if self.is_real() { PEEK_REAL } else { PEEK.0 };
+        width / 2.
     }
 
     /// 所在的屏幕有真刘海，中间是硬件。
@@ -379,13 +387,13 @@ impl Notch {
         let announcing = self.announcing > 0. && self.look() == Look::Full;
         let phase = self.trigger.phase();
         let full = self.look() == Look::Full;
-        // 「已记下」说完、缩回去了，再露出标题。
-        let peeking = phase == Phase::Peeking && full && self.summon() == Summon::Click;
-        let peeking = peeking && !announcing && self.side() < 0.5;
+        let waiting = phase == Phase::Peeking && self.summon() == Summon::Click;
+        // 「已记下」说完再露出标题。
+        let peeking = waiting && full && !announcing;
         let (width, height) = match phase {
             Phase::Open => self.settings.panel.size(),
             _ if announcing => (rest.0 + ANNOUNCE.0, rest.1 + ANNOUNCE.1),
-            Phase::Peeking if peeking && self.is_real() => (rest.0, rest.1 + PEEK_DOWN),
+            _ if waiting => (rest.0 + self.peek_side() * 2., rest.1.max(EDGE.1) + PEEK.1),
             Phase::Peeking if !full => (rest.0, EDGE.1 + EDGE_GROWS),
             _ => rest,
         };
@@ -778,16 +786,12 @@ mod tests {
     }
 
     #[test]
-    fn click_mode_shows_the_title_without_getting_wider() {
-        for (id, down) in [(REAL, PEEK_DOWN), (PLAIN, 0.)] {
+    fn click_mode_widens_to_show_the_title() {
+        for (id, wider) in [(REAL, PEEK_REAL), (PLAIN, PEEK.0)] {
             let mut test = Test::new(id, with(|s| s.summon = Summon::Click));
             let rest = test.size();
-            test.at(id, 0., 10.);
-            for _ in 0..100 {
-                test.run(0.01);
-                assert_eq!(test.size().0, rest.0, "宽度一直不变");
-            }
-            assert_eq!(test.size().1, rest.1 + down, "真刘海往下露出一行");
+            test.at(id, 0., 10.).run(1.);
+            assert_eq!(test.size(), (rest.0 + wider, rest.1 + PEEK.1));
             assert!(test.notch.is_peeking());
             assert_eq!(test.notch.peek(), 1.);
             test.at(id, 0., 800.).run(1.);

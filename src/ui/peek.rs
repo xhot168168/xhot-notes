@@ -1,19 +1,15 @@
 //! 收着的刘海里露出来的东西：点击模式下鼠标停上来时的 XHot，和刚收起时的「已记下」。
 //! 右侧的笔记标题在 [`super::headline`]。
 //!
-//! 真刘海中间是一块黑的硬件，什么也显示不出来：等着点时画在它下面多出的一行里，
-//! 「已记下」画在比它宽出去的左右两截里。
+//! 真刘海中间是一块黑的硬件，什么也显示不出来，只能画在比它宽出去的左右两截里。
 
 use gpui::{div, prelude::*, px};
 
 use super::mascot::PEEK_SIZE;
 use super::shell::Shell;
 use crate::notch::MARGIN;
-use crate::notch::state::{PEEK_DOWN, PEEK_GONE};
+use crate::notch::state::PEEK_GONE;
 
-/// 等着点时，XHot 离刘海左边多远、占多宽。
-pub(super) const LEFT: f32 = 4.;
-pub(super) const WIDTH: f32 = PEEK_SIZE.0;
 /// 刘海比这还矮时是一条细边，放不下东西。
 const LOW: f32 = 20.;
 /// 「已记下」：两侧比 XHot 再宽出这么多，字才完全显现。
@@ -33,16 +29,6 @@ impl Shell {
         (1. - self.notch.reveal() / PEEK_GONE).max(0.)
     }
 
-    /// 等着点时，XHot 和标题的中线在多高。
-    pub(super) fn peek_middle(&self) -> f32 {
-        let height = self.notch.outline().height;
-        if self.notch.is_real() {
-            height - PEEK_DOWN / 2.
-        } else {
-            height / 2.
-        }
-    }
-
     pub(super) fn render_peek(&self) -> Option<impl IntoElement + use<>> {
         if !self.is_peeking() {
             return None;
@@ -50,14 +36,9 @@ impl Shell {
         let outline = self.notch.outline();
         let side = self.notch.side();
         let (width, height) = PEEK_SIZE;
-        let (left, middle, amount) = if self.notch.peek() > 0. {
-            (LEFT, self.peek_middle(), self.notch.peek())
-        } else {
-            let amount = (side / width).min(1.);
-            // 宽得多时往左挪到这一截的中间。
-            let left = side - width - (side - width).max(0.) / 2. * amount;
-            (left, outline.height / 2., amount)
-        };
+        let amount = (side / width).min(1.);
+        // 宽得多时往左挪到这一截的中间。
+        let left = side - width - (side - width).max(0.) / 2. * amount;
         let panel = self.settings.panel.size().0;
         let telling = self.announced && self.notch.peek() == 0.;
         let word = telling.then(|| {
@@ -86,7 +67,7 @@ impl Shell {
                     div()
                         .absolute()
                         .left(px(left))
-                        .top(px(middle - height / 2.))
+                        .top(px((outline.height - height) / 2.))
                         .child(self.mascot.render_peek(amount)),
                 )
                 .children(word),
