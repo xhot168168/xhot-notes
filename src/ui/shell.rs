@@ -610,8 +610,9 @@ impl Shell {
                 .update(cx, |page, cx| page.set_theme(theme, cx));
         }
         let sees_mascot = self.sees_mascot();
-        self.mascot_wake = (sees_mascot && !self.mascot.is_moving()).then(|| {
-            let wait = self.mascot.next_wake();
+        let still = sees_mascot && !self.mascot.is_moving();
+        let wake = self.mascot.next_wake().filter(|_| still);
+        self.mascot_wake = wake.map(|wait| {
             cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(wait).await;
                 let _ = this.update(cx, |_, cx| cx.notify());

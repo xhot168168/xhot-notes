@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui::{
     ClipboardItem, Entity, EntityInputHandler as _, Modifiers, MouseButton, MouseDownEvent,
@@ -587,11 +588,20 @@ fn only_changed_lines_are_laid_out(cx: &mut TestAppContext) {
     assert!(last - after <= 4, "重排了 {} 行", last - after);
 }
 
+/// 一直重画，显卡驱动就一直占着约 190 MB。
 #[gpui::test]
-fn caret_stops_blinking_without_focus(cx: &mut TestAppContext) {
+fn nothing_is_redrawn_while_resting(cx: &mut TestAppContext) {
     let mut page = open("一", cx);
-    assert!(page.with(|editor, _, _| editor.blink_timer.is_some()));
-    page.cx.update(|window, cx| window.blur(cx));
-    page.cx.run_until_parked();
-    assert!(page.with(|editor, _, _| editor.blink_timer.is_none()));
+    page.type_text("二");
+    let drawn = Rc::new(std::cell::Cell::new(0));
+    let count = drawn.clone();
+    let editor = page.editor.clone();
+    let _watch = page
+        .cx
+        .update(|_, cx| cx.observe(&editor, move |_, _| count.set(count.get() + 1)));
+    for _ in 0..30 {
+        page.cx.executor().advance_clock(Duration::from_millis(100));
+        page.cx.run_until_parked();
+    }
+    assert_eq!(drawn.get(), 0);
 }

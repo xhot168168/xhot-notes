@@ -19,7 +19,7 @@ use crate::buffer::Selection;
 use crate::layout::{GUTTER, Place, QUOTE, Rect, Row};
 use crate::markdown::Block;
 use crate::menu::{Action, ITEMS};
-use crate::{Command, Drag, Editor, PADDING_X, STRIKE, Unit, blink, movement};
+use crate::{Command, Drag, Editor, PADDING_X, STRIKE, Unit, movement};
 
 const CARET: f32 = 2.;
 /// 待办圆圈的直径。
@@ -117,9 +117,7 @@ impl Element for Page {
             ElementInputHandler::new(bounds, self.editor.clone()),
             cx,
         );
-        let caret = self
-            .editor
-            .update(cx, |editor, cx| editor.caret_opacity(window, cx));
+        let caret = self.editor.read(cx).caret_opacity(window);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             frame.paint(caret, window, cx);
             if let Some(menu) = &mut frame.menu {
@@ -357,24 +355,16 @@ impl Editor {
         found
     }
 
-    /// 光标现在有多亮，并约好下次什么时候再画。
-    fn caret_opacity(&mut self, window: &Window, cx: &mut Context<Self>) -> f32 {
-        self.blink_timer = None;
+    /// 光标现在有多亮。不闪：一直重画的话，显卡驱动会一直占着约 190 MB 内存。
+    fn caret_opacity(&self, window: &Window) -> f32 {
         if !self.focus.is_focused(window) || !self.buffer.selection.is_empty() {
-            return 0.;
+            0.
+        } else if window.is_window_active() {
+            1.
+        } else {
+            // 别的窗口在用键盘：淡淡地标出位置。
+            0.45
         }
-        // 别的窗口在用键盘：淡淡地标出位置，不闪。
-        if !window.is_window_active() {
-            return 0.45;
-        }
-        let (opacity, wait) = blink::caret(self.rested.elapsed());
-        if let Some(wait) = wait {
-            self.blink_timer = Some(cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(wait).await;
-                let _ = this.update(cx, |_, cx| cx.notify());
-            }));
-        }
-        opacity
     }
 
     fn close_menu(&mut self, cx: &mut Context<Self>) {

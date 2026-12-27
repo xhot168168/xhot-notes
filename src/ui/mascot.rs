@@ -1,7 +1,8 @@
 //! XHot：悬停时在刘海左侧探头，存好后点一下头，收起时眯眼笑一下，存不上时发愁。
 //!
 //! 静止时不需要重画。外面每次画之前调 [`Mascot::tick`]，之后若 [`Mascot::is_moving`]
-//! 就接着画下一帧，否则等 [`Mascot::next_wake`] 那么久再画；看不见时不用等。
+//! 就接着画下一帧，否则等 [`Mascot::next_wake`] 那么久再画，`None` 是不用再画。
+//! 没事时不自己眨眼：画一下，显卡驱动就要占着约 190 MB 内存一两秒。
 
 mod face;
 
@@ -34,8 +35,6 @@ const NOD: f32 = 0.42;
 /// 点头时身子压低多少，单位是身高；眼睛往下移多少，相当于往下看的几成。
 const NOD_DIP: f32 = 0.1;
 const NOD_GAZE: f32 = 0.9;
-/// 隔多久眨一次眼，长短不一才不像机器。
-const BLINK_GAPS: [f32; 4] = [10., 8.5, 12., 9.5];
 /// 笑的时候往上弹的初速度，每秒几个身高。
 const HOP: f32 = 4.;
 /// 往下看时眼睛移多远，原图里的单位。
@@ -93,9 +92,6 @@ pub struct Mascot {
     nod_left: f32,
     glance_left: f32,
     blink_left: f32,
-    /// 多久后眨眼。
-    blink_in: f32,
-    gap: usize,
     /// 刚有变化，还没走过一帧。
     fresh: bool,
 }
@@ -112,8 +108,6 @@ impl Default for Mascot {
             nod_left: 0.,
             glance_left: 0.,
             blink_left: 0.,
-            blink_in: BLINK_GAPS[0],
-            gap: 0,
             fresh: false,
         }
     }
@@ -130,7 +124,6 @@ impl Mascot {
         }
         self.mood = mood;
         self.fresh = true;
-        self.blink_in = BLINK_GAPS[self.gap];
         if mood == Mood::Happy {
             self.hop.speed = HOP;
         }
@@ -178,14 +171,6 @@ impl Mascot {
             if self.smile_left <= 0. {
                 self.mood = Mood::Calm;
             }
-        } else if self.blink_left <= 0. {
-            self.blink_in -= dt;
-            if self.blink_in <= 0. {
-                self.blink_left = BLINK;
-                self.gap = (self.gap + 1) % BLINK_GAPS.len();
-                self.blink_in = BLINK_GAPS[self.gap];
-                return;
-            }
         }
         self.blink_left = (self.blink_left - dt).max(0.);
         self.glance_left = (self.glance_left - dt).max(0.);
@@ -221,17 +206,18 @@ impl Mascot {
             || !self.hop.is_still(0.)
     }
 
-    /// 静止之后，多久又该动：笑完要恢复，闲着要眨眼。
-    pub fn next_wake(&self) -> Duration {
+    /// 静止之后，多久又该动：笑完要恢复。
+    pub fn next_wake(&self) -> Option<Duration> {
         // 多等一点点，醒来时一定已经到点。
-        Duration::from_secs_f32(self.rest_left()) + Duration::from_millis(1)
+        (self.mood == Mood::Happy)
+            .then(|| Duration::from_secs_f32(self.smile_left) + Duration::from_millis(1))
     }
 
     fn rest_left(&self) -> f32 {
         if self.mood == Mood::Happy {
             self.smile_left
         } else {
-            self.blink_in
+            f32::INFINITY
         }
     }
 
@@ -389,44 +375,15 @@ mod tests {
     }
 
     #[test]
-    fn rests_until_the_next_blink() {
+    fn stays_still_when_nothing_happens() {
         let mut mascot = Mascot::default();
-        let mut gaps = vec![];
-        for _ in 0..8 {
-            assert!(!mascot.is_moving());
-            let rest = mascot.next_wake().as_secs_f32();
-            gaps.push(rest);
-            // 提前醒来不会眨，到点才眨。
-            mascot.tick(rest - 0.5);
-            assert!(!mascot.is_moving());
-            mascot.tick(mascot.next_wake().as_secs_f32());
-            assert!(mascot.is_moving(), "到点该眨眼");
-            play(&mut mascot, BLINK / 2.);
-            assert_eq!(mascot.pose().look, Look::new(0., 0., 1.));
-            play(&mut mascot, BLINK);
-            assert_eq!(mascot.pose().look, Look::default());
-        }
-        let average = gaps.iter().sum::<f32>() / gaps.len() as f32;
-        assert!((9. ..11.).contains(&average), "{average}");
-    }
-
-    /// 按外面该有的用法跑一分钟，只在动的时候画。
-    #[test]
-    fn idling_costs_almost_no_frames() {
-        let mut mascot = Mascot::default();
-        let (mut time, mut frames) = (0., 0);
-        while time < 60. {
-            let wait = if mascot.is_moving() {
-                FRAME
-            } else {
-                mascot.next_wake().as_secs_f32()
-            };
-            mascot.tick(wait);
-            time += wait;
-            frames += 1;
-        }
-        // 五六次眨眼，每次约 30 帧。
-        assert!((100..220).contains(&frames), "{frames}");
+        assert_eq!(mascot.next_wake(), None, "没事不用醒");
+        mascot.tick(600.);
+        assert!(!mascot.is_moving());
+        mascot.set_mood(Mood::Worried);
+        play(&mut mascot, 2.);
+        assert!(!mascot.is_moving());
+        assert_eq!(mascot.next_wake(), None, "发着愁也不用");
     }
 
     #[test]
@@ -439,7 +396,7 @@ mod tests {
         play(&mut mascot, 0.9);
         assert_eq!(mascot.mood(), Mood::Happy);
         assert!(!mascot.is_moving(), "笑着不动时不用重画");
-        assert!(mascot.next_wake() < Duration::from_millis(200));
+        assert!(mascot.next_wake().unwrap() < Duration::from_millis(200));
         play(&mut mascot, 0.2);
         assert_eq!(mascot.mood(), Mood::Calm);
         play(&mut mascot, 0.5);

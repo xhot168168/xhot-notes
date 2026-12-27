@@ -22,8 +22,8 @@ use xhot_ui::{Accent, Appearance, FONT, Theme};
 const SHOT: Duration = Duration::from_millis(350);
 const FRAME: f32 = 1. / 120.;
 const SIZE: (f32, f32) = (620., 308.);
-/// 最后真实地跑多久：先笑一次，再等它眨一次眼。
-const LIVE: Duration = Duration::from_secs(14);
+/// 最后真实地跑多久：先笑一次，再看它是不是真的停下。
+const LIVE: Duration = Duration::from_secs(5);
 
 enum Do {
     Feel(Mood),
@@ -47,8 +47,6 @@ const SCRIPT: &[(Do, f32, &str)] = &[
     (Wait, 0.5, "发愁"),
     (Feel(Mood::Happy), 0.06, "从愁到笑"),
     (Feel(Mood::Calm), 1., ""),
-    (Wait, 9.08, "眨眼"),
-    (Wait, 0.3, ""),
     (Nod, 0.06, "开始点头"),
     (Wait, 0.12, "头最低"),
     (Wait, 0.12, "抬头"),
@@ -121,11 +119,12 @@ impl Stage {
             window.request_animation_frame();
             return;
         }
-        let rest = self.actor.next_wake();
-        self.wake = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(rest).await;
-            let _ = this.update(cx, |_, cx| cx.notify());
-        }));
+        self.wake = self.actor.next_wake().map(|rest| {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(rest).await;
+                let _ = this.update(cx, |_, cx| cx.notify());
+            })
+        });
     }
 }
 

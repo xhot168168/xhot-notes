@@ -1,6 +1,5 @@
 //! 边写边排版的 Markdown 编辑器。只认识文字和主题，不知道刘海、标签和文件。
 
-mod blink;
 mod buffer;
 mod calc;
 mod commands;
@@ -19,8 +18,8 @@ use std::ops::Range;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    Bounds, Context, EventEmitter, FocusHandle, Focusable, Pixels, Point, Subscription, Task,
-    Window, div, point, prelude::*, px,
+    Bounds, Context, EventEmitter, FocusHandle, Focusable, Pixels, Point, Subscription, Window,
+    div, point, prelude::*, px,
 };
 use xhot_ui::{Lang, Theme};
 
@@ -107,8 +106,6 @@ pub struct Editor {
     struck: Option<(usize, Instant)>,
     menu: Option<Menu>,
     /// 光标从什么时候开始静止。
-    rested: Instant,
-    blink_timer: Option<Task<()>>,
     _subscriptions: [Subscription; 3],
 }
 
@@ -124,7 +121,7 @@ impl Editor {
     pub fn new(text: &str, theme: Theme, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         let subscriptions = [
-            cx.on_focus(&focus, window, |this, _, cx| this.wake_caret(cx)),
+            cx.on_focus(&focus, window, |_, _, cx| cx.notify()),
             cx.on_blur(&focus, window, |this, window, cx| {
                 this.menu = None;
                 this.drag = None;
@@ -136,7 +133,7 @@ impl Editor {
                 if !window.is_window_active() {
                     this.menu = None;
                 }
-                this.wake_caret(cx);
+                cx.notify();
             }),
         ];
         Self {
@@ -156,8 +153,6 @@ impl Editor {
             pressed_task: None,
             struck: None,
             menu: None,
-            rested: Instant::now(),
-            blink_timer: None,
             _subscriptions: subscriptions,
         }
     }
@@ -260,7 +255,7 @@ impl Editor {
         self.reveal_at = self.buffer.selection.head;
         self.struck = None;
         self.update_menu();
-        self.wake_caret(cx);
+        cx.notify();
         window.notify_text_input_changed(&self.focus);
         if changed {
             cx.emit(EditorEvent::Changed);
@@ -300,7 +295,7 @@ impl Editor {
             self.reveal_at = selection.head;
         }
         self.update_menu();
-        self.wake_caret(cx);
+        cx.notify();
         window.notify_text_selection_changed(&self.focus);
     }
 
@@ -338,12 +333,6 @@ impl Editor {
             let start = movement::line_start(self.buffer.text(), offset);
             self.struck = Some((start, Instant::now()));
         }
-    }
-
-    /// 光标重新亮起，从头计时。
-    fn wake_caret(&mut self, cx: &mut Context<Self>) {
-        self.rested = Instant::now();
-        cx.notify();
     }
 
     fn viewport_height(&self) -> f32 {

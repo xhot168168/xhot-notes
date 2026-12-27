@@ -4,7 +4,8 @@
 //!
 //! 环境变量 `XHOT_NOTES_DEMO` 换一段：不设是刘海的唤起规则，`panel` 是面板里的各个页面，
 //! `small` 是小号面板，`peek` 是探头，`shelf` 是暂存架，`save`、`save-small`、
-//! `save-shelf`、`save-undo` 是存好后冒出的「已保存」，`memory` 用来量内存。
+//! `save-shelf`、`save-undo` 是存好后冒出的「已保存」，`memory` 和
+//! `rest` 用来量内存。
 //!
 //! 到了值得看的时刻打印「看 名字」，配合截图脚本用。数据放在临时目录。
 //! 默认不真的拿走键盘；加上 `keyboard` 才拿，自动构建的机器上总是拿。
@@ -259,6 +260,14 @@ const SAVE_UNDO: Script = &[
     (Look, 0.05, "有撤销提示时升到一半"),
 ];
 
+/// 打完字停着，看内存多久降下来。
+const REST: Script = &[
+    (Set(light), 0., ""),
+    (Move(0., 500.), 1., ""),
+    (Toggle, 1.5, "展开"),
+    (Type("一"), 14., "打字后停着"),
+];
+
 /// 量内存用：每个阶段都停得够久。
 const MEMORY: Script = &[
     (Move(0., 500.), 3., "收着"),
@@ -507,6 +516,7 @@ fn main() {
         Ok("save-undo") => SAVE_UNDO,
         Ok("shelf") => SHELF,
         Ok("memory") => MEMORY,
+        Ok("rest") => REST,
         _ => NOTCH,
     };
     let mut args = std::env::args().skip(1);
