@@ -1,0 +1,18 @@
+[package]
+name = "xhot-ui"
+description = "XHot 各个应用共用的界面：主题、涟漪、小控件"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+serde.workspace = true
+sys-locale.workspace = true
+unicode-segmentation.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+serde_json.workspace = true

@@ -1,0 +1,51 @@
+# 打三个安装包，Windows 的再装一遍试用；安装包和截图在运行页面下载。
+# 只在手动运行或推送版本标签时执行；不会自动发布。
+name: 安装包
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: 准备 NSIS
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
+            choco install nsis --yes --no-progress
+          }
+      - run: ./tools/package_windows.ps1
+      - run: ./tools/smoke_installer.ps1 (Get-ChildItem target/dist/*-setup.exe).FullName shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xhot-notes-windows-x64
+          path: |
+            target/dist/*-setup.exe
+            shots
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        arch: [aarch64, x86_64]
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add ${{ matrix.arch }}-apple-darwin
+      - run: ./tools/package_macos.sh ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xhot-notes-macos-${{ matrix.arch }}
+          path: target/dist/*.dmg
+          if-no-files-found: error

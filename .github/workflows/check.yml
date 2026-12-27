@@ -1,0 +1,57 @@
+name: 检查
+
+on:
+  push:
+    branches: [main, "feat/**", "fix/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      # 用脚本代替鼠标把各处演一遍，在值得看的时刻截整个屏幕。
+      # 一段出错也接着演后面的，一次就能看全问题。
+      - if: runner.os == 'Windows'
+        run: cargo build --release --example demo --example tabs --bin xhot-notes
+      - if: runner.os == 'Windows' && !cancelled()
+        run: ./tools/shoot.ps1 target/release/examples/demo.exe shots/rules
+      - if: runner.os == 'Windows' && !cancelled()
+        env: { XHOT_NOTES_DEMO: panel }
+        run: ./tools/shoot.ps1 target/release/examples/demo.exe shots/panel
+      - if: runner.os == 'Windows' && !cancelled()
+        env: { XHOT_NOTES_DEMO: peek }
+        run: ./tools/shoot.ps1 target/release/examples/demo.exe shots/peek 3
+      - if: runner.os == 'Windows' && !cancelled()
+        env: { XHOT_NOTES_DEMO: shelf }
+        run: ./tools/shoot.ps1 target/release/examples/demo.exe shots/shelf
+      - if: runner.os == 'Windows' && !cancelled()
+        run: ./tools/shoot.ps1 target/release/examples/tabs.exe shots/tabs
+      # 正式程序开着 10 秒不能自己退出，顺便看托盘图标和占用。
+      - if: runner.os == 'Windows' && !cancelled()
+        run: ./tools/smoke.ps1 target/release/xhot-notes.exe shots/app
+      - if: runner.os == 'Windows' && !cancelled()
+        run: ./tools/hands.ps1 target/release/xhot-notes.exe shots/hands
+      - if: runner.os == 'Windows' && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-shots
+          path: shots
+          if-no-files-found: error
