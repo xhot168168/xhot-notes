@@ -18,6 +18,12 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
@@ -38,6 +44,8 @@ jobs:
       # 正式程序开着 10 秒不能自己退出，顺便看托盘图标和占用。
       - if: runner.os == 'Windows' && !cancelled()
         run: ./tools/smoke.ps1 target/release/xhot-notes.exe shots/app
+      - if: runner.os == 'Windows' && !cancelled()
+        run: ./tools/hands.ps1 target/release/xhot-notes.exe shots/hands
       - if: runner.os == 'Windows' && !cancelled()
         uses: actions/upload-artifact@v4
         with:
