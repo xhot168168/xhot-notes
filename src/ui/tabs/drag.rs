@@ -212,7 +212,10 @@ impl TabBar {
     }
 
     pub(super) fn end_drag(&mut self, cx: &mut Context<Self>) {
-        if self.drag.take().is_some() {
+        if let Some(drag) = self.drag.take() {
+            if drag.system {
+                cx.emit(TabEvent::DraggedOut);
+            }
             cx.notify();
         }
     }

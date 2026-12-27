@@ -37,6 +37,8 @@ pub struct Trigger {
     phase: Phase,
     /// 点进去编辑了，移开也不收。
     engaged: bool,
+    /// 刚因为按下鼠标才算编辑，还没松手：也可能是要把东西拖出去。
+    tentative: bool,
     /// 鼠标进来或离开了多久。
     waited: f32,
     /// 刚被主动收起，鼠标得先离开一次；不然停在刘海上按 Esc，马上又会弹出来。
@@ -87,7 +89,20 @@ impl Trigger {
     /// 在形状上按下了鼠标：收着就展开，展开着就算开始编辑。
     pub fn press(&mut self, summon: Summon) {
         if self.is_open() || summon != Summon::Manual {
+            self.tentative |= self.is_open() && !self.engaged;
             self.engage();
+        }
+    }
+
+    /// 在面板里松开了鼠标，确实是点进来的。
+    pub fn settle_press(&mut self) {
+        self.tentative = false;
+    }
+
+    /// 按住的东西拖到外面去了。只是为了拖才按下的，不算编辑，移开就能收。
+    pub fn dragged_out(&mut self) {
+        if std::mem::take(&mut self.tentative) {
+            self.engaged = false;
         }
     }
 
@@ -111,6 +126,7 @@ impl Trigger {
     pub fn close(&mut self) {
         self.enter(Phase::Resting);
         self.engaged = false;
+        self.tentative = false;
         self.wary = true;
     }
 

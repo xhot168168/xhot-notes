@@ -56,7 +56,7 @@ impl Demo {
             TabEvent::Reorder(id, to) => library.reorder(*id, *to),
             TabEvent::Rename(id, name) => drop(library.rename(*id, name)),
             TabEvent::Duplicate(id) => drop(library.duplicate(*id, "副本")),
-            TabEvent::Delete(_) => {}
+            TabEvent::Delete(_) | TabEvent::DraggedOut => {}
         }
         cx.notify();
     }

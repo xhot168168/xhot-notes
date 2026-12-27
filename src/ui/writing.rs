@@ -131,6 +131,10 @@ impl Shell {
                 library.close(*id);
                 Ok(())
             }
+            TabEvent::DraggedOut => {
+                self.notch.dragged_out();
+                return;
+            }
             TabEvent::New => {
                 library.create("");
                 Ok(())

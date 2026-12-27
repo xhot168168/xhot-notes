@@ -244,6 +244,11 @@ impl Notch {
             }
         }
 
+        // 拖着东西时先不下结论，等拖完由界面来说。
+        if !mouse.pressed && !busy {
+            self.trigger.settle_press();
+        }
+
         // 只有鼠标在形状上时窗口才接鼠标，四周的透明部分不挡底下的东西。
         let touchable = match self.trigger.phase() {
             Phase::Open => on || self.holding,
@@ -280,6 +285,11 @@ impl Notch {
             self.press(self.settings.summon);
         }
         self.settle(was_open);
+    }
+
+    /// 面板里的东西拖到别处放下了。
+    pub fn dragged_out(&mut self) {
+        self.trigger.dragged_out();
     }
 
     /// 快捷键或托盘。`has_keyboard` 是键盘现在归不归面板。
@@ -671,6 +681,31 @@ mod tests {
         test.run(0.02);
         assert!(test.notch.is_open());
         assert!(test.took(&Order::PassThrough(true)));
+    }
+
+    #[test]
+    fn dragging_something_out_is_not_editing() {
+        for editing in [false, true] {
+            let mut test = Test::new(REAL, Settings::default());
+            test.at(REAL, 0., 10.).run(1.);
+            if editing {
+                test.at(REAL, 0., 200.).tap().run(0.1);
+            }
+            // 界面先收到按下，过一会儿才轮到看鼠标。
+            test.notch.press_inside();
+            test.world.mouse.pressed = true;
+            test.at(REAL, 0., 20.).tap().run(0.1);
+            test.busy = true;
+            test.at(REAL, 0., 900.).run(1.);
+            // 松手后可能先看到鼠标，再知道拖完了。
+            test.world.mouse.pressed = false;
+            test.run(0.05);
+            assert!(test.notch.is_open());
+            test.busy = false;
+            test.notch.dragged_out();
+            test.run(1.);
+            assert_eq!(test.notch.is_open(), editing);
+        }
     }
 
     #[test]

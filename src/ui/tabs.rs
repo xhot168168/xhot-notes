@@ -89,6 +89,8 @@ pub enum TabEvent {
     Rename(NoteId, String),
     Duplicate(NoteId),
     Delete(NoteId),
+    /// 拖到别的程序那里放下了，或者在外面取消了。
+    DraggedOut,
 }
 
 /// 要把标签拖成文件时，存好最新内容并给出它的路径。空笔记没有文件。

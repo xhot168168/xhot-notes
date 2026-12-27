@@ -302,7 +302,8 @@ fn leaving_the_window_hands_over_a_saved_file(cx: &mut TestAppContext) {
     assert_eq!(fs::read_to_string(file).unwrap(), "甲\n内容");
     assert!(test.busy(), "系统拖着的时候面板也不能收");
     test.cx.simulate_event(FileDropEvent::Ended);
-    assert!(!test.busy() && test.log().is_empty());
+    assert!(!test.busy());
+    assert_eq!(test.log(), [TabEvent::DraggedOut], "标签本身什么也没变");
 }
 
 #[gpui::test]

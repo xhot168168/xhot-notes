@@ -408,6 +408,14 @@ impl Shell {
             .into_any_element()
     }
 
+    /// 标签拖完也会听到，那时没有暂存的文件在外面。
+    fn shelf_drag_ended(&mut self, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.shelf.leaving) {
+            self.notch.dragged_out();
+            cx.notify();
+        }
+    }
+
     /// 拖出窗口之后，什么时候结束要自己听。
     fn hear_shelf_drag(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let shell = cx.weak_entity();
@@ -416,10 +424,7 @@ impl Shell {
             move |_, (), window, _| {
                 window.on_mouse_event(move |event: &FileDropEvent, phase, _, cx| {
                     if phase == DispatchPhase::Capture && matches!(event, FileDropEvent::Ended) {
-                        let _ = shell.update(cx, |this, cx| {
-                            this.shelf.leaving = false;
-                            cx.notify();
-                        });
+                        let _ = shell.update(cx, |this, cx| this.shelf_drag_ended(cx));
                     }
                 });
             },
@@ -454,10 +459,7 @@ impl Shell {
             if let Err(error) = super::drag_out::drag_file(&file) {
                 eprintln!("拖不出去：{error}");
             }
-            let _ = this.update(cx, |this, cx| {
-                this.shelf.leaving = false;
-                cx.notify();
-            });
+            let _ = this.update(cx, |this, cx| this.shelf_drag_ended(cx));
         })
         .detach();
     }
