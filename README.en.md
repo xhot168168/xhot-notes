@@ -21,12 +21,12 @@ It works on screens without a notch too: XHot Notes draws one at the top center.
 
 ## Download
 
-The current version is 0.1.0. Click a button to download:
+The current version is 0.1.1. Click a button to download:
 
 <p align="center">
-  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.0/xhot-notes-0.1.0-macos-apple-silicon.dmg"><img src="./assets/readme/download-macos-apple-silicon-en.svg" width="32%" alt="Download for macOS, Apple silicon"></a>
-  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.0/xhot-notes-0.1.0-macos-intel.dmg"><img src="./assets/readme/download-macos-intel-en.svg" width="32%" alt="Download for macOS, Intel"></a>
-  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.0/xhot-notes-0.1.0-windows-x64-setup.exe"><img src="./assets/readme/download-windows-en.svg" width="32%" alt="Download for Windows, 64-bit"></a>
+  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.1/xhot-notes-0.1.1-macos-apple-silicon.dmg"><img src="./assets/readme/download-macos-apple-silicon-en.svg" width="32%" alt="Download for macOS, Apple silicon"></a>
+  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.1/xhot-notes-0.1.1-macos-intel.dmg"><img src="./assets/readme/download-macos-intel-en.svg" width="32%" alt="Download for macOS, Intel"></a>
+  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.1/xhot-notes-0.1.1-windows-x64-setup.exe"><img src="./assets/readme/download-windows-en.svg" width="32%" alt="Download for Windows, 64-bit"></a>
 </p>
 
 Requires macOS 12 or Windows 10, or later. Not sure which chip your Mac has? Open the Apple menu in the top-left corner and choose “About This Mac”.
@@ -60,9 +60,15 @@ XHot Notes never goes online and collects no data.
 
 ## Changelog
 
+**0.1.1** (2026-12-28)
+
+On hover, the panel now grows straight out of the notch. The message after deleting a note has a countdown bar showing how long you can still undo.
+
 **0.1.0** (2026-12-27)
 
-The first release, with the notch panel, Markdown editing, tabs, a file shelf and full-text search, in Chinese and English. See the [changelog](./CHANGELOG.en.md) for all versions.
+The first release, with the notch panel, Markdown editing, tabs, a file shelf and full-text search, in Chinese and English.
+
+See the [changelog](./CHANGELOG.en.md) for all versions.
 
 ## Sponsor
 
