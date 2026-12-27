@@ -2,7 +2,7 @@
 
 [简体中文](./CHANGELOG.md) | English
 
-## 0.1.1 · Unreleased
+## 0.1.1 · 2026-12-28
 
 - When set to open on hover, the panel now grows straight out of the notch, without widening first or showing XHot and the title.
 - macOS: fixed the notch sometimes shrinking for a moment when clicked before opening.
