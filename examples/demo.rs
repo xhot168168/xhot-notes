@@ -5,7 +5,7 @@
 //! 环境变量 `XHOT_NOTES_DEMO` 换一段：不设是刘海的唤起规则，`panel` 是面板里的各个页面，
 //! `small` 是小号面板，`peek` 是探头，`shelf` 是暂存架，`save`、`save-small`、
 //! `save-shelf`、`save-undo` 是存好后冒出的「已保存」，`memory`、`rest` 和
-//! `typing` 用来量内存。
+//! `typing` 用来量内存，`readme` 和 `readme-en` 是 README 配图用的中英文深色画面。
 //!
 //! 到了值得看的时刻打印「看 名字」，配合截图脚本用。数据放在临时目录。
 //! 默认不真的拿走键盘；加上 `keyboard` 才拿，自动构建的机器上总是拿。
@@ -125,6 +125,11 @@ fn dark(settings: &mut Settings) {
     settings.lang = Some(Lang::En);
     settings.appearance = Some(Appearance::Dark);
     settings.accent = Accent::Orange;
+}
+
+fn readme(settings: &mut Settings) {
+    settings.lang = Some(Lang::Zh);
+    settings.accent = Accent::Teal;
 }
 
 /// 只记下位置，不真的换过去，用来看多出来的「恢复默认」。
@@ -283,6 +288,29 @@ const SAVE_UNDO: Script = &[
     (Look, 0.05, "有撤销提示时升到一半"),
 ];
 
+/// README 的配图。先设好样子再展开，每一张都等动画停稳。
+const README: Script = &[
+    (Set(dark), 0., ""),
+    (Set(readme), 0., ""),
+    (Move(0., 500.), 0.3, ""),
+    (Toggle, 1.2, "panel"),
+    (CarryIn, 0.3, ""),
+    (LetFilesGo, 1., "shelf"),
+    (Go(Page::AllNotes), 1., "all-notes"),
+    (Go(Page::Settings), 1., "settings"),
+];
+
+const README_EN: Script = &[
+    (Set(dark), 0., ""),
+    (Set(|s| s.accent = Accent::Teal), 0., ""),
+    (Move(0., 500.), 0.3, ""),
+    (Toggle, 1.2, "panel-en"),
+    (CarryIn, 0.3, ""),
+    (LetFilesGo, 1., "shelf-en"),
+    (Go(Page::AllNotes), 1., "all-notes-en"),
+    (Go(Page::Settings), 1., "settings-en"),
+];
+
 /// 打完字停着，看内存多久降下来。
 const REST: Script = &[
     (Set(light), 0., ""),
@@ -326,8 +354,11 @@ const DROPPED: [&str; 4] = [
     "../Makefile",
 ];
 
+const DROPPED_ENGLISH: [&str; 3] = ["../Mockup.png", "../Contract 2026.pdf", "../Interview.m4a"];
+
 struct World {
     notes: PathBuf,
+    english: bool,
     screen: Screen,
     screens: Vec<Screen>,
     unplugged: bool,
@@ -335,6 +366,18 @@ struct World {
     mouse: Mouse,
     cover: Cover,
     keyboard: bool,
+}
+
+impl World {
+    /// 演示里拖进来的文件。
+    fn dropped(&self) -> impl Iterator<Item = PathBuf> {
+        let files: &[&str] = if self.english {
+            &DROPPED_ENGLISH
+        } else {
+            &DROPPED
+        };
+        files.iter().map(|file| self.notes.join(file))
+    }
 }
 
 struct Scripted(Rc<RefCell<World>>);
@@ -486,15 +529,14 @@ fn act(world: &RefCell<World>, step: &Do, cx: &mut AsyncApp) {
             });
         }
         CarryIn => {
-            let paths = DROPPED.map(|file| world.notes.join(file));
+            let paths = ExternalPaths(world.dropped().collect());
             drop(world);
             let position = inside(200., 200.);
-            let paths = ExternalPaths(paths.into_iter().collect());
             let event = FileDropEvent::Entered { position, paths };
             send(PlatformInput::FileDrop(event), cx);
         }
         LetFilesGo => {
-            let paths = DROPPED.map(|file| world.notes.join(file));
+            let paths: Vec<_> = world.dropped().collect();
             drop(world);
             // 不发真的松手：GPUI 会把应用换到前台，打断正在用电脑的人。
             send(PlatformInput::FileDrop(FileDropEvent::Exited), cx);
@@ -547,6 +589,35 @@ const OTHERS: &[(&str, &str)] = &[
     ),
 ];
 
+/// 英文 README 的配图用，前三篇是打开的标签，停在第二篇。
+const ENGLISH: &[(&str, &str)] = &[
+    ("Ideas.md", "# Ideas\nA pomodoro timer in the notch\n"),
+    (
+        "Today.md",
+        "# Today
+- [x] Ship XHot Todo
+- [ ] Plan **XHot Notes**
+- [ ] Try the `GPUI` popup
+> Jot it down now, tidy it up later
+
+Flight 1280 + hotel 460 × 2 =
+",
+    ),
+    ("Weekly.md", "# Weekly\n- [x] Editor\n- [ ] Tab bar\n"),
+    (
+        "Groceries.md",
+        "# Groceries\nTomatoes, eggs and scallions\n",
+    ),
+    (
+        "Recipe.md",
+        "# Recipe\nSlow roasted tomato soup, two cloves of garlic\n",
+    ),
+    (
+        "Meeting.md",
+        "# Meeting\nPick a release date before next Wednesday\n",
+    ),
+];
+
 fn main() {
     let script = match std::env::var("XHOT_NOTES_DEMO").as_deref() {
         Ok("panel") => PANEL,
@@ -560,6 +631,8 @@ fn main() {
         Ok("memory") => MEMORY,
         Ok("rest") => REST,
         Ok("typing") => TYPING,
+        Ok("readme") => README,
+        Ok("readme-en") => README_EN,
         _ => NOTCH,
     };
     let mut args = std::env::args().skip(1);
@@ -571,21 +644,29 @@ fn main() {
         state: state.clone(),
     };
     fs::create_dir_all(&folders.notes).expect("建不了临时目录");
-    fs::write(folders.notes.join("今日计划.md"), SAMPLE).expect("写不了示例笔记");
+    let english = std::ptr::eq(script, README_EN);
+    if !english {
+        fs::write(folders.notes.join("今日计划.md"), SAMPLE).expect("写不了示例笔记");
+    }
     if !std::ptr::eq(script, NOTCH) {
-        for file in DROPPED {
+        for file in DROPPED.iter().chain(&DROPPED_ENGLISH) {
             fs::write(folders.notes.join(file), "示例").expect("写不了示例文件");
         }
-        for (file, text) in OTHERS {
+        for (file, text) in if english { ENGLISH } else { OTHERS } {
             fs::write(folders.notes.join(file), text).expect("写不了示例笔记");
         }
+        let open = if english {
+            ["Ideas.md", "Today.md", "Weekly.md"]
+        } else {
+            ["灵感.md", "今日计划.md", "周报.md"]
+        };
         let mut tabs = serde_json::Map::new();
         tabs.insert(
             folders.notes.to_string_lossy().into_owned(),
             serde_json::json!({
-                "tabs": ["灵感.md", "今日计划.md", "周报.md"],
-                "active": "今日计划.md",
-                "notes": {"灵感.md": {}, "今日计划.md": {}, "周报.md": {}},
+                "tabs": open,
+                "active": open[1],
+                "notes": {open[0]: {}, open[1]: {}, open[2]: {}},
             }),
         );
         let tabs = serde_json::Value::Object(tabs).to_string();
@@ -606,6 +687,7 @@ fn main() {
 
         let world = Rc::new(RefCell::new(World {
             notes,
+            english,
             screen,
             screens,
             unplugged: false,

@@ -1,5 +1,14 @@
+<p align="center">简体中文 | <a href="./README.en.md">English</a></p>
+
 <p align="center">
-  <img src="./assets/readme/hero.svg" width="100%" alt="XHot Notes：住在屏幕刘海里的笔记。动画里鼠标移到屏幕顶部，刘海展开成一块笔记面板，移开就收回去。">
+  <img src="./assets/readme/hero.svg" width="100%" alt="XHot Notes：住在屏幕刘海里的笔记。动画里有一台笔记本电脑，鼠标移到屏幕顶部，刘海展开成一块深色的笔记面板，移开就收回去。">
+</p>
+
+<p align="center">
+  <a href="#下载">下载</a> ·
+  <a href="#使用方法">使用方法</a> ·
+  <a href="#更新记录">更新记录</a> ·
+  <a href="#赞助">赞助</a>
 </p>
 
 XHot Notes 是一个放在屏幕刘海里的笔记应用，支持 macOS 和 Windows。想记点什么的时候，把鼠标移到屏幕顶部，刘海就会展开成一块笔记面板。记完以后点一下别处，面板会收回去，你可以接着做刚才的事，不用来回切换窗口。
@@ -49,6 +58,24 @@ XHot Notes 打开后没有单独的窗口，程序坞和任务栏里也看不到
 
 XHot Notes 不联网，也不收集任何数据。
 
+## 更新记录
+
+**0.1.0**（2026-12-27）
+
+第一个版本，包含刘海面板、Markdown 编辑、标签、文件暂存和全文搜索，支持中文和英文。所有版本见[更新记录](./CHANGELOG.md)。
+
+## 赞助
+
+XHot Notes 免费、开源，没有广告。
+
+如果它帮你留住了一些差点忘掉的想法，欢迎给 XHot 添把柴，每一份都会用来继续打磨它。点个 Star，或者把它推荐给朋友，也是在帮忙。
+
+<p align="center">
+  <img src="./assets/readme/sponsor-wechat.png" width="300" alt="微信赞助码，收款方 OK XHot。请用微信扫一扫。">
+</p>
+
+<p align="center">谢谢你，火苗会烧得更旺一点🔥。</p>
+
 ## 从源码运行
 
 需要先安装 [Rust](https://rustup.rs)。macOS 还需要 Xcode，Windows 还需要 Visual Studio 生成工具和 Windows SDK。
@@ -60,5 +87,3 @@ cargo run --release
 ## 许可
 
 代码使用 [MIT 许可](./LICENSE)。XHot 的形象和图标[不在授权范围内](./assets/brand/LICENSE.md)，如果你要发布自己的版本，请换成自己的图标和形象。
-
-交互设计参考了 [NotchNotes](https://github.com/oil-oil/NotchNotes)，没有使用它的代码和素材。
