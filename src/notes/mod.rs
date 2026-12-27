@@ -381,6 +381,11 @@ impl Library {
             .any(|note| note.is_dirty() || note.is_misnamed())
     }
 
+    /// 有没有还没写进磁盘的文字；只差改文件名的不算。
+    pub fn has_new_text(&self) -> bool {
+        self.notes.iter().any(Note::is_dirty)
+    }
+
     /// 把改动写进磁盘。某一篇失败不耽误其他的；失败的留在内存里，下次再试。
     pub fn save(&mut self) -> io::Result<()> {
         let mut result = Ok(());

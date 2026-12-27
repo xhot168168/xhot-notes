@@ -110,7 +110,8 @@ Start-Sleep -Milliseconds 900
 Check '快捷键展开并拿到键盘' ([Hand]::Owner([Hand]::GetForegroundWindow()) -eq $app.Id)
 Chord 0x11, 0x23
 foreach ($key in [byte[]](0x41, 0x42, 0x43)) { Chord $key }
-Start-Sleep 1
+# 停笔半秒才存，多等一会儿。
+Start-Sleep -Milliseconds 1500
 Shot '快捷键后打字'
 $text = [IO.File]::ReadAllText($note)
 Say ("文件内容：" + ($text -replace "`n", '⏎'))
@@ -118,7 +119,8 @@ Check '打的字自动存盘' ($text -match 'abc')
 
 Set-ItemProperty $note IsReadOnly $true
 Chord 0x44
-Start-Sleep 1
+# 停笔半秒才存，多等一会儿。
+Start-Sleep -Milliseconds 1500
 Shot '文件只读，没存上'
 Check '只读文件没被改' ([IO.File]::ReadAllText($note) -notmatch 'abcd')
 Set-ItemProperty $note IsReadOnly $false

@@ -17,19 +17,16 @@ use crate::i18n::Texts;
 use crate::notes::{Change, Library, NoteId};
 
 /// 停止输入多久后保存。
-pub(super) const SAVE_DELAY: Duration = Duration::from_millis(200);
+pub(super) const SAVE_DELAY: Duration = Duration::from_millis(500);
 /// 没存上时，隔多久再试。
 pub(super) const SAVE_RETRY: Duration = Duration::from_secs(3);
 /// 多久看一次笔记有没有被别的程序改过。
 pub(super) const POLL: Duration = Duration::from_secs(1);
-/// 一直在打字、这么久都没存时才说「正在保存」。平时停一下就存好了，说了只会闪。
-const SLOW: Duration = Duration::from_secs(1);
 
-/// 底栏显示的保存状态。
+/// 上一次保存成了没有。
 #[derive(Debug)]
 pub(super) enum Saved {
     Yes,
-    Soon,
     No(Failure),
 }
 
@@ -40,14 +37,14 @@ pub(super) struct Failure {
 }
 
 impl Failure {
-    fn new(error: &io::Error) -> Self {
+    pub(super) fn new(error: &io::Error) -> Self {
         Self {
             kind: error.kind(),
             full: error.to_string(),
         }
     }
 
-    /// 底栏放得下的说法。
+    /// 底栏放得下的说法，放在句子里用。
     pub fn short(&self, texts: &Texts) -> String {
         reason(self.kind).map_or_else(|| self.full.clone(), |pick| pick(texts).to_owned())
     }
@@ -67,10 +64,6 @@ impl Shell {
     pub(super) fn on_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.editor.read(cx).text();
         self.library.edit(self.shown, text);
-        let since = *self.unsaved_since.get_or_insert_with(Instant::now);
-        if since.elapsed() > SLOW && matches!(self.saved, Saved::Yes) {
-            self.saved = Saved::Soon;
-        }
         self.save_after(SAVE_DELAY, window, cx);
         cx.notify();
     }
@@ -85,25 +78,35 @@ impl Shell {
     /// 返回是不是真的写下了新内容。
     pub(super) fn save(&mut self, cx: &mut Context<Self>) -> bool {
         self.pending_save = None;
-        self.unsaved_since = None;
-        let had_changes = self.library.is_dirty();
+        let had_new_text = self.library.has_new_text();
         let result = self.library.save();
-        let wrote = had_changes && result.is_ok();
+        let wrote = had_new_text && result.is_ok();
         match result {
             Ok(()) => {
-                if had_changes {
-                    self.set_mood(Mood::Happy);
+                if matches!(self.saved, Saved::No(_)) {
+                    self.saved = Saved::Yes;
+                    self.set_mood(Mood::Calm);
                 }
-                self.saved = Saved::Yes;
+                if wrote {
+                    self.show_saved(cx);
+                }
             }
             Err(error) => {
                 eprintln!("保存失败：{error}");
+                self.puff = None;
                 self.set_mood(Mood::Worried);
                 self.saved = Saved::No(Failure::new(&error));
             }
         }
         cx.notify();
         wrote
+    }
+
+    /// 切到别的笔记之前先存好这一篇。没存上的留在笔记库里，照常隔一会儿再试。
+    fn save_before_switching(&mut self, cx: &mut Context<Self>) {
+        if self.library.is_dirty() {
+            self.save(cx);
+        }
     }
 
     pub(super) fn is_blank(&self) -> bool {
@@ -121,6 +124,17 @@ impl Shell {
     }
 
     pub(super) fn on_tab(&mut self, event: &TabEvent, cx: &mut Context<Self>) {
+        match event {
+            TabEvent::Activate(id) if *id == self.library.active() => {}
+            TabEvent::Activate(_) | TabEvent::Close(_) | TabEvent::New | TabEvent::Duplicate(_) => {
+                self.save_before_switching(cx)
+            }
+            // 删除前笔记库自己会存。
+            TabEvent::Delete(_)
+            | TabEvent::DraggedOut
+            | TabEvent::Reorder(..)
+            | TabEvent::Rename(..) => {}
+        }
         let library = &mut self.library;
         let done = match event {
             TabEvent::Activate(id) => {
@@ -170,6 +184,7 @@ impl Shell {
     }
 
     pub(super) fn undo_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.save_before_switching(cx);
         match self.library.restore() {
             Ok(restored) => {
                 self.hide_toast(cx);
@@ -274,7 +289,12 @@ impl Shell {
         if self.shown != self.library.active() {
             self.show_active(cx);
         }
-        if self.library.is_dirty() && self.pending_save.is_none() {
+        if !self.library.is_dirty() {
+            // 拖出去、改名时笔记库自己存上了，把「没存上」去掉。
+            if matches!(self.saved, Saved::No(_)) {
+                self.save(cx);
+            }
+        } else if self.pending_save.is_none() {
             self.save_after(SAVE_RETRY, window, cx);
         }
     }
@@ -299,6 +319,7 @@ impl Shell {
         match event {
             AllNotesEvent::Search => self.list_notes(true, cx),
             AllNotesEvent::Open(id) => {
+                self.save_before_switching(cx);
                 self.library.activate(id);
                 self.show_active(cx);
                 self.go(Page::Notes, window, cx);
@@ -394,7 +415,10 @@ pub(super) fn file_of(
     id: NoteId,
     cx: &mut App,
 ) -> Option<PathBuf> {
-    let file = shell.update(cx, |this, _| this.library.file(id));
+    let file = shell.update(cx, |this, cx| {
+        this.save_before_switching(cx);
+        this.library.file(id)
+    });
     file.ok()?
         .inspect_err(|error| eprintln!("拖不出去：{error}"))
         .ok()

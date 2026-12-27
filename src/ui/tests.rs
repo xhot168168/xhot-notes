@@ -8,10 +8,11 @@ use gpui::{
 };
 use xhot_ui::{Accent, Appearance, Theme};
 
+use super::all_notes::AllNotesEvent;
 use super::tabs::TabEvent;
-use super::writing::{POLL, SAVE_DELAY};
 #[cfg(unix)]
-use super::writing::{SAVE_RETRY, Saved};
+use super::writing::SAVE_RETRY;
+use super::writing::{Failure, POLL, Saved, file_of};
 use super::*;
 use crate::notch::cover::Cover;
 use crate::notch::{Mouse, Screen};
@@ -99,6 +100,17 @@ impl Bench {
         self.settle(cx);
     }
 
+    /// 换了尺寸之后，把刘海的动画走完。
+    fn open_fully(&self, cx: &mut VisualTestContext) {
+        self.shell.update_in(cx, |shell, window, cx| {
+            shell.watch(window, cx);
+            for _ in 0..200 {
+                shell.notch.tick(0.02);
+            }
+        });
+        self.settle(cx);
+    }
+
     /// 页面滑动按真实时间走，等它停。
     fn settle(&self, cx: &mut VisualTestContext) {
         self.shell.update(cx, |shell, cx| {
@@ -175,16 +187,83 @@ impl Bench {
     }
 }
 
-#[gpui::test]
-fn typing_is_saved_shortly_after(cx: &mut TestAppContext) {
-    let (bench, cx) = Bench::new("typing", cx);
-    bench.write("# 买菜\n番茄", cx);
-    cx.executor().advance_clock(SAVE_DELAY * 2);
+fn read(file: PathBuf) -> String {
+    fs::read_to_string(file).unwrap_or_default()
+}
+
+fn wait(milliseconds: u64, cx: &mut VisualTestContext) {
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(milliseconds));
     cx.run_until_parked();
-    assert_eq!(
-        fs::read_to_string(bench.note("买菜.md")).unwrap(),
-        "# 买菜\n番茄"
-    );
+}
+
+#[gpui::test]
+fn typing_is_saved_half_a_second_after_the_last_key(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("typing", cx);
+    bench.write("# 买菜", cx);
+    wait(400, cx);
+    bench.write("# 买菜\n番茄", cx);
+    wait(490, cx);
+    assert!(!bench.note("买菜.md").exists(), "还没停够半秒");
+    wait(20, cx);
+    assert_eq!(read(bench.note("买菜.md")), "# 买菜\n番茄");
+}
+
+#[gpui::test]
+fn every_way_of_switching_saves_first(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("switch", cx);
+    let ids = bench.fill(&["甲", "乙", "丙"], cx);
+    bench.open(cx);
+    type Switch<'a> = (&'a str, &'a dyn Fn(&mut VisualTestContext));
+    let on_tab = |event: TabEvent, cx: &mut VisualTestContext| {
+        bench.shell.update(cx, |shell, cx| shell.on_tab(&event, cx));
+    };
+    let ways: [Switch; 7] = [
+        ("点标签", &|cx| on_tab(TabEvent::Activate(ids[1]), cx)),
+        ("Ctrl+Tab", &|cx| cx.simulate_keystrokes("ctrl-tab")),
+        ("左右滑", &|cx| {
+            slide_over_editor(&[(0., 0.)], TouchPhase::Started, cx);
+            slide_over_editor(&[(12., 0.); 30], TouchPhase::Moved, cx);
+            slide_over_editor(&[(0., 0.)], TouchPhase::Ended, cx);
+        }),
+        ("全部笔记", &|cx| {
+            bench.shell.update_in(cx, |shell, window, cx| {
+                shell.on_all_notes(AllNotesEvent::Open(ids[0]), window, cx);
+            });
+        }),
+        ("新建", &|cx| cx.simulate_keystrokes(&main_key("n"))),
+        ("复制", &|cx| on_tab(TabEvent::Duplicate(ids[0]), cx)),
+        ("关闭", &|cx| cx.simulate_keystrokes(&main_key("w"))),
+    ];
+    for (name, switch) in ways {
+        // 每次都从丙出发，接着写几个字。
+        on_tab(TabEvent::Activate(ids[2]), cx);
+        let text = format!("丙\n{name}之前写的");
+        bench.write(&text, cx);
+        assert_ne!(read(bench.note("丙.md")), text);
+        switch(cx);
+        assert_ne!(bench.active(cx), ids[2], "{name}");
+        assert_eq!(read(bench.note("丙.md")), text, "{name}");
+        let waiting = bench
+            .shell
+            .read_with(cx, |shell, _| shell.pending_save.is_some());
+        assert!(!waiting, "{name}：已经存过，不用再等");
+    }
+}
+
+#[gpui::test]
+fn dragging_a_tab_out_takes_the_latest_words(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("drag-latest", cx);
+    let ids = bench.fill(&["甲"], cx);
+    bench.open(cx);
+    bench.write("甲\n刚打的字", cx);
+    let shell = bench.shell.downgrade();
+    let file = cx.update(|_, cx| file_of(&shell, ids[0], cx)).unwrap();
+    assert_eq!(read(file), "甲\n刚打的字");
+    let waiting = bench
+        .shell
+        .read_with(cx, |shell, _| shell.pending_save.is_some());
+    assert!(!waiting);
 }
 
 #[gpui::test]
@@ -772,4 +851,216 @@ fn dragging_a_tab_back_in_does_not_shelve_it(cx: &mut TestAppContext) {
     bench.shell.read_with(cx, |shell, _| {
         assert!(shell.shelf.shelf.files().is_empty());
     });
+}
+
+fn is_puffing(bench: &Bench, cx: &mut VisualTestContext) -> bool {
+    bench.shell.read_with(cx, |shell, _| shell.puff.is_some())
+}
+
+/// 冒字按真实时间走，直接让它走完。
+fn let_puff_go(bench: &Bench, cx: &mut VisualTestContext) {
+    bench.shell.update(cx, |shell, cx| {
+        let puff = shell.puff.as_mut().expect("正冒着");
+        puff.tick(2.);
+        assert!(puff.is_gone());
+        shell.puff = None;
+        cx.notify();
+    });
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn saving_is_shown_at_most_every_half_minute(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("puff", cx);
+    let ids = bench.fill(&["甲", "乙"], cx);
+    bench.open(cx);
+    bench.write("乙\n一", cx);
+    assert!(!is_puffing(&bench, cx), "还没存");
+    wait(510, cx);
+    assert!(is_puffing(&bench, cx));
+    let_puff_go(&bench, cx);
+
+    // 半分钟里不管怎么存、切不切标签，都不再冒。
+    wait(14_000, cx);
+    bench.write("乙\n二", cx);
+    bench.shell.update(cx, |shell, cx| {
+        shell.on_tab(&TabEvent::Activate(ids[0]), cx);
+    });
+    assert_eq!(read(bench.note("乙.md")), "乙\n二");
+    assert!(!is_puffing(&bench, cx));
+    wait(14_000, cx);
+    bench.write("甲\n三", cx);
+    wait(510, cx);
+    assert_eq!(read(bench.note("甲.md")), "甲\n三");
+    assert!(!is_puffing(&bench, cx));
+
+    wait(5_000, cx);
+    assert!(!is_puffing(&bench, cx), "没冒的不攒着补");
+    bench.save(cx);
+    assert!(!is_puffing(&bench, cx), "没有新内容");
+    bench.write("甲\n四", cx);
+    wait(510, cx);
+    assert!(is_puffing(&bench, cx), "过了半分钟又能冒");
+}
+
+#[gpui::test]
+fn saving_unseen_shows_nothing_and_does_not_count(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("puff-closed", cx);
+    bench.write("甲", cx);
+    wait(510, cx);
+    assert!(bench.note("甲.md").exists());
+    assert!(!is_puffing(&bench, cx), "面板收着");
+    bench.open(cx);
+    bench.write("甲\n一", cx);
+    wait(510, cx);
+    assert!(is_puffing(&bench, cx), "收着时存的不占用间隔");
+    cx.simulate_keystrokes("escape");
+    assert!(!bench.shell.read_with(cx, |shell, _| shell.is_open()));
+    assert!(!is_puffing(&bench, cx), "收起时不留着");
+}
+
+#[cfg(unix)]
+#[gpui::test]
+fn trouble_shows_at_once_and_leaves_once_saved(cx: &mut TestAppContext) {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use super::mascot::Mood;
+    let (bench, cx) = Bench::new("trouble", cx);
+    bench.fill(&["甲"], cx);
+    bench.open(cx);
+    let allow = |mode| {
+        fs::set_permissions(bench.root.join("notes"), fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let mood =
+        |cx: &mut VisualTestContext| bench.shell.read_with(cx, |shell, _| shell.mascot.mood());
+    bench.write("甲\n一", cx);
+    wait(510, cx);
+    assert!(is_puffing(&bench, cx));
+
+    // 刚冒过字，没存上照样马上说。
+    allow(0o500);
+    bench.write("甲\n二", cx);
+    wait(510, cx);
+    assert_eq!(mood(cx), Mood::Worried);
+    assert!(cx.debug_bounds("trouble").is_some());
+    assert!(!is_puffing(&bench, cx), "不能一边说存好了一边发愁");
+    bench.check(cx);
+    wait(3_100, cx);
+    assert!(
+        cx.debug_bounds("trouble").is_some(),
+        "再试还是不行，一直写着"
+    );
+
+    allow(0o700);
+    bench.check(cx);
+    wait(3_100, cx);
+    assert_eq!(read(bench.note("甲.md")), "甲\n二");
+    assert_eq!(mood(cx), Mood::Calm);
+    assert!(cx.debug_bounds("trouble").is_none());
+    assert!(!is_puffing(&bench, cx), "恢复不用等，冒字还得等");
+}
+
+#[gpui::test]
+fn the_puff_moves_nothing_and_covers_no_other_words(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("puff-place", cx);
+    bench.open(cx);
+    const BUTTONS: [&str; 5] = ["bold", "numbers", "xhot", "all-notes", "settings"];
+    let places = |cx: &mut VisualTestContext| BUTTONS.map(|name| cx.debug_bounds(name).unwrap());
+    // 从冒出到快消失，字都在哪。
+    let trip = |cx: &mut VisualTestContext| {
+        [0., 0.7, 0.6].map(|elapsed| {
+            bench.shell.update(cx, |shell, cx| {
+                shell.puff.get_or_insert_default().tick(elapsed);
+                cx.notify();
+            });
+            cx.run_until_parked();
+            cx.debug_bounds("puff").unwrap()
+        })
+    };
+    for lang in [Lang::Zh, Lang::En] {
+        for size in [PanelSize::Small, PanelSize::Medium] {
+            bench.change(cx, |settings| {
+                settings.lang = Some(lang);
+                settings.panel = size;
+            });
+            bench.open_fully(cx);
+            let before = places(cx);
+            let footer = cx.debug_bounds("footer").unwrap();
+            let head = cx.debug_bounds("xhot").unwrap();
+            for word in trip(cx) {
+                assert!(word.bottom() <= head.top() + px(2.), "在头顶");
+                assert!((word.center().x - head.center().x).abs() < px(1.));
+                assert!(word.right() <= footer.right());
+            }
+            assert_eq!(places(cx), before, "什么都不挪");
+            bench.shell.update(cx, |shell, cx| {
+                shell.puff = None;
+                shell.say("已删除「甲」".into(), true, cx);
+            });
+            for word in trip(cx) {
+                assert!(word.top() >= footer.top() && word.bottom() <= footer.bottom());
+                assert!(word.right() <= head.left());
+                assert!(word.left() >= before[1].right(), "不压着按钮");
+            }
+            bench.shell.update(cx, |shell, _| {
+                shell.puff = None;
+                shell.toast = None;
+            });
+        }
+    }
+}
+
+#[gpui::test]
+fn the_small_footer_has_room_for_everything(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("small-footer", cx);
+    bench.open(cx);
+    for lang in [Lang::Zh, Lang::En] {
+        bench.change(cx, |settings| {
+            settings.panel = PanelSize::Small;
+            settings.lang = Some(lang);
+        });
+        bench.shell.update(cx, |shell, cx| {
+            shell.saved = Saved::No(Failure::new(&std::io::ErrorKind::PermissionDenied.into()));
+            cx.notify();
+        });
+        bench.open_fully(cx);
+        let footer = cx.debug_bounds("footer").unwrap();
+        let row = [
+            "bold",
+            "italic",
+            "strikethrough",
+            "code",
+            "quote",
+            "task",
+            "bullets",
+            "numbers",
+            "xhot",
+            "trouble",
+            "all-notes",
+            "settings",
+        ];
+        let row = row.map(|name| cx.debug_bounds(name).unwrap());
+        for pair in row.windows(2) {
+            assert!(
+                pair[0].right() <= pair[1].left() + px(0.5),
+                "{lang:?} 叠在一起了"
+            );
+        }
+        assert!(row[0].left() >= footer.left() && row[11].right() <= footer.right());
+        assert!(row[9].size.width > px(40.), "{lang:?} 原因看不清");
+    }
+}
+
+#[gpui::test]
+fn list_buttons_make_lists(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("lists", cx);
+    bench.open(cx);
+    for (button, text) in [("bullets", "- 买菜"), ("numbers", "1. 买菜")] {
+        bench.write("", cx);
+        cx.simulate_input("买菜");
+        click_on(button, cx);
+        assert_eq!(bench.shown(cx), text);
+        click_on(button, cx);
+        assert_eq!(bench.shown(cx), "买菜", "再点一次取消");
+    }
 }

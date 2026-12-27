@@ -36,6 +36,12 @@ pub const QUOTE: &str = icon!(
 pub const TASK: &str = icon!(
     r#"<rect x="4.5" y="4.5" width="15" height="15" rx="4"/><path d="m8.6 12.3 2.4 2.4 4.6-5"/>"#
 );
+pub const BULLETS: &str = icon!(
+    r##"<path d="M11 7.2h9M11 16.8h9"/><g fill="#000" stroke="none"><circle cx="5.6" cy="7.2" r="2.3"/><circle cx="5.6" cy="16.8" r="2.3"/></g>"##
+);
+pub const NUMBERS: &str = icon!(
+    r#"<path d="M11 7.2h9M11 16.8h9"/><path stroke-width="1.7" d="M4.4 5.1 6 4.1v5.8M3.9 15.3c.2-2.1 3.5-2 3.4.1-.1 1.5-2.1 2.6-3.4 4.3h3.6"/>"#
+);
 pub const NOTES: &str =
     icon!(r#"<path d="M9 6.5h10.5M9 12h10.5M9 17.5h10.5M4.6 6.5h.1M4.6 12h.1M4.6 17.5h.1"/>"#);
 pub const TRAY: &str =

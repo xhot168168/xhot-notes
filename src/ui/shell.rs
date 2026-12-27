@@ -16,6 +16,7 @@ use xhot_ui::{Appearance, FONT, Lang, Theme};
 
 use super::all_notes::AllNotes;
 use super::mascot::{Mascot, Mood};
+use super::puff::Puff;
 use super::settings_page::SettingsPage;
 use super::shelf::ShelfRow;
 use super::swipe::Swipe;
@@ -87,7 +88,10 @@ pub struct Shell {
     /// 因为收起面板而存下了内容，正在刘海里说一声。
     pub(super) announced: bool,
     pub(super) saved: Saved,
-    pub(super) unsaved_since: Option<Instant>,
+    /// XHot 头顶正冒着的「已保存」。
+    pub(super) puff: Option<Puff>,
+    /// 上一次冒字是什么时候。
+    pub(super) puffed: Option<Instant>,
     pub(super) pending_save: Option<Task<()>>,
     pub(super) polled: Instant,
     focus: FocusHandle,
@@ -217,7 +221,8 @@ impl Shell {
             mascot_wake: None,
             announced: false,
             saved: Saved::Yes,
-            unsaved_since: None,
+            puff: None,
+            puffed: None,
             pending_save: None,
             polled: now,
             focus: cx.focus_handle(),
@@ -512,8 +517,10 @@ impl Shell {
             self.stop_recording(cx);
             // 下次只是悬停展开时，编辑器里不该还有光标。
             window.focus(&self.focus, cx);
+            self.puff = None;
             self.announced = self.save(cx);
             if self.announced {
+                self.set_mood(Mood::Happy);
                 self.notch.announce();
             }
         }
@@ -531,6 +538,11 @@ impl Shell {
     pub(super) fn set_mood(&mut self, mood: Mood) {
         self.advance_mascot();
         self.mascot.set_mood(mood);
+    }
+
+    pub(super) fn nod(&mut self) {
+        self.advance_mascot();
+        self.mascot.nod();
     }
 
     fn advance_mascot(&mut self) {
@@ -576,6 +588,12 @@ impl Shell {
                 self.toast = None;
             }
         }
+        if let Some(puff) = &mut self.puff {
+            puff.tick(elapsed);
+            if puff.is_gone() {
+                self.puff = None;
+            }
+        }
         self.advance_mascot();
         if let Some((from, since)) = self.theme_shift {
             let t = (since.elapsed().as_secs_f32() / THEME_SHIFT).min(1.);
@@ -604,6 +622,7 @@ impl Shell {
             || self.swipe.is_moving() && !self.swipe.is_held()
             || self.shelf.is_moving()
             || self.toast.as_ref().is_some_and(Toast::is_moving)
+            || self.puff.is_some()
             || sees_mascot && self.mascot.is_moving()
             || self.theme_shift.is_some()
             || self.sun_moon.is_moving() && self.page == Page::Settings;

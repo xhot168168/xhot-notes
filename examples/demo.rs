@@ -3,7 +3,8 @@
 //!     cargo run --release --example demo -- <屏幕名片段> [keyboard]
 //!
 //! 环境变量 `XHOT_NOTES_DEMO` 换一段：不设是刘海的唤起规则，`panel` 是面板里的各个页面，
-//! `small` 是小号面板，`peek` 是探头，`shelf` 是暂存架，`memory` 用来量内存。
+//! `small` 是小号面板，`peek` 是探头，`shelf` 是暂存架，`save`、`save-small`、
+//! `save-shelf`、`save-undo` 是存好后冒出的「已保存」，`memory` 用来量内存。
 //!
 //! 到了值得看的时刻打印「看 名字」，配合截图脚本用。数据放在临时目录。
 //! 默认不真的拿走键盘；加上 `keyboard` 才拿，自动构建的机器上总是拿。
@@ -215,6 +216,47 @@ const SHELF: Script = &[
     (LetFilesGo, 0.3, ""),
     (Set(|s| s.panel = PanelSize::Small), 0.7, "小号暂存"),
     (Look, 0.3, "结束"),
+];
+
+/// 「已保存」冒出来的过程。两次之间要隔半分钟，所以每种情形单独一段。
+const SAVE: Script = &[
+    (Set(light), 0., ""),
+    (Move(0., 500.), 0.3, ""),
+    (Toggle, 0.8, ""),
+    (Type("一"), 0.56, "刚冒出"),
+    (Look, 0.05, "升到一半"),
+    (Look, 0.05, "变淡"),
+    (Look, 1., "没有了"),
+    (Type("二"), 0.7, "半分钟内不再冒"),
+];
+
+const SAVE_SMALL: Script = &[
+    (Set(dark), 0., ""),
+    (Set(|s| s.panel = PanelSize::Small), 0., ""),
+    (Move(0., 500.), 0.3, ""),
+    (Toggle, 0.8, ""),
+    (Type("1"), 0.56, "小号英文刚冒出"),
+    (Look, 0.05, "小号英文升到一半"),
+];
+
+const SAVE_SHELF: Script = &[
+    (Set(dark), 0., ""),
+    (Set(|s| s.panel = PanelSize::Small), 0., ""),
+    (Move(0., 500.), 0.3, ""),
+    (Toggle, 0.7, ""),
+    (CarryIn, 0.3, ""),
+    (LetFilesGo, 1., ""),
+    (Type("1"), 0.56, "有暂存架时刚冒出"),
+    (Look, 0.05, "有暂存架时升到一半"),
+];
+
+const SAVE_UNDO: Script = &[
+    (Set(light), 0., ""),
+    (Move(0., 500.), 0.3, ""),
+    (Toggle, 0.8, ""),
+    (DeleteBlank, 0.5, ""),
+    (Type("一"), 0.56, "有撤销提示时刚冒出"),
+    (Look, 0.05, "有撤销提示时升到一半"),
 ];
 
 /// 量内存用：每个阶段都停得够久。
@@ -459,6 +501,10 @@ fn main() {
         Ok("panel") => PANEL,
         Ok("small") => SMALL,
         Ok("peek") => PEEK,
+        Ok("save") => SAVE,
+        Ok("save-small") => SAVE_SMALL,
+        Ok("save-shelf") => SAVE_SHELF,
+        Ok("save-undo") => SAVE_UNDO,
         Ok("shelf") => SHELF,
         Ok("memory") => MEMORY,
         _ => NOTCH,

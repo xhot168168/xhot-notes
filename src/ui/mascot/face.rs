@@ -1,6 +1,7 @@
 //! XHot 的样子：火苗轮廓固定不变，眼睛可以在几种表情之间连续变形。
 //!
-//! 坐标沿用原图。闲时的眼睛是「OK」两个字母，每只眼睛由几条粗线组成；各表情里同一条线的点数相同，
+//! 坐标沿用 `assets/brand/logo-small.svg`：左眼是个圆圈，右眼是一长一短两条横线，像一行笔记。
+//! 界面里都画得很小，所以用笔画粗的这一版。每只眼睛由几条粗线组成；各表情里同一条线的点数相同，
 //! 所以可以逐点混合。变形分成有限几档，每档的图只栅格化一次，不会越积越多。
 
 use std::fmt::Write as _;
@@ -29,21 +30,23 @@ type Spot = (f32, f32);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Eye {
-    O,
-    K,
+    /// 圆圈。
+    Ring,
+    /// 两条横线。
+    Lines,
 }
 
 impl Eye {
     /// 眼睛中心在原图里的位置。
     pub fn center(self) -> Spot {
         match self {
-            Eye::O => (388., 640.),
-            Eye::K => (634., 640.),
+            Eye::Ring => (366., 612.),
+            Eye::Lines => (642., 612.),
         }
     }
 }
 
-/// 眼睛此刻的样子，全为 0 是睁着的「OK」。
+/// 眼睛此刻的样子，全为 0 是睁着的。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Look {
     smile: u8,
@@ -78,14 +81,15 @@ impl Look {
         let mut path = String::new();
         for line in lines(eye) {
             for (i, point) in line.into_iter().enumerate() {
-                let x = blend(point.calm.0, point.happy.0, point.sad.0);
+                let calm = point.calm.0 + (point.shut - point.calm.0) * shut;
+                let x = blend(calm, point.happy.0, point.sad.0);
                 let y = blend(point.calm.1, point.happy.1, point.sad.1);
                 let y = y + (12. - y) * 0.94 * shut;
                 let command = if i == 0 { 'M' } else { 'L' };
                 let _ = write!(path, "{command}{x:.1} {y:.1}");
             }
         }
-        let width = blend(66., 68., 74.);
+        let width = blend(65., 68., 74.);
         let half = EYE_SIDE / 2.;
         format!(
             r##"<svg xmlns="http://www.w3.org/2000/svg" width="{EYE_SIDE}" height="{EYE_SIDE}" viewBox="-{half} -{half} {EYE_SIDE} {EYE_SIDE}"><path d="{path}" fill="none" stroke="#000" stroke-width="{width:.1}" stroke-linecap="round" stroke-linejoin="round"/></svg>"##
@@ -98,35 +102,38 @@ struct Morph {
     calm: Spot,
     happy: Spot,
     sad: Spot,
+    /// 睁眼的样子闭上之后，横着在哪。
+    shut: f32,
 }
 
 fn lines(eye: Eye) -> Vec<Vec<Morph>> {
     // `t` 是变成笑眼、愁眼之后落在那条线的几成处。
-    let morph = |calm, t: f32| Morph {
+    let morph = |calm: Spot, t: f32| Morph {
         calm,
+        shut: calm.0,
         happy: smile_at(t),
         sad: worry_at(eye, t),
     };
     let steps = |count: usize| (0..=count).map(move |i| i as f32 / count as f32);
     match eye {
         // 圆圈的上半圈和下半圈都压到同一条线上。
-        Eye::O => {
+        Eye::Ring => {
             let ring = steps(SEGMENTS * 2).map(|t| {
                 let (sin, cos) = (t * std::f32::consts::TAU).sin_cos();
-                morph((-59. * cos, -78. * sin), 1. - (1. - 2. * t).abs())
+                morph((-74. * cos, -74. * sin), 1. - (1. - 2. * t).abs())
             });
             vec![ring.collect()]
         }
-        // 竖变成左半边，两条斜笔叠成右半边。
-        Eye::K => {
-            let stem = steps(SEGMENTS).map(|t| morph((-54., -76. + 152. * t), 0.5 - t / 2.));
-            let arms = steps(SEGMENTS * 2).map(|t| {
-                let away = (1. - 2. * t).abs();
-                let y = 74. * (2. * t - 1.);
-                morph((-26. + 80. * away, y), 0.5 + away / 2.)
-            });
-            vec![stem.collect(), arms.collect()]
-        }
+        // 两条横线合成一条，闭眼时短的那条要变得一样长，不然边上有个台阶。
+        Eye::Lines => [(172., -59.), (108., 60.)]
+            .map(|(length, y)| {
+                let line = steps(SEGMENTS).map(|t| Morph {
+                    shut: -86. + 172. * t,
+                    ..morph((-86. + length * t, y), t)
+                });
+                line.collect()
+            })
+            .into(),
     }
 }
 
@@ -139,7 +146,7 @@ fn smile_at(t: f32) -> Spot {
 /// 里高外低的八字眼。
 fn worry_at(eye: Eye, t: f32) -> Spot {
     let x = 136. * t - 68.;
-    let inward = if eye == Eye::O { x } else { -x };
+    let inward = if eye == Eye::Ring { x } else { -x };
     (x, 6. - 0.62 * inward)
 }
 
@@ -158,7 +165,7 @@ mod tests {
     #[test]
     fn eyes_never_leave_their_picture() {
         for look in all_looks() {
-            for eye in [Eye::O, Eye::K] {
+            for eye in [Eye::Ring, Eye::Lines] {
                 let svg = look.svg(eye);
                 let path = svg.split("d=\"").nth(1).unwrap().split('"').next().unwrap();
                 for number in path.split(['M', 'L', ' ']).filter(|part| !part.is_empty()) {
@@ -169,14 +176,54 @@ mod tests {
         }
     }
 
+    /// 每个点的位置，按眼睛中心算。
+    fn spots(look: Look, eye: Eye) -> Vec<(f32, f32)> {
+        let svg = look.svg(eye);
+        let path = svg.split("d=\"").nth(1).unwrap().split('"').next().unwrap();
+        let spots = path.split(['M', 'L']).filter(|part| !part.is_empty());
+        let spots = spots.map(|part| part.split_once(' ').unwrap());
+        spots
+            .map(|(x, y)| (x.parse().unwrap(), y.parse().unwrap()))
+            .collect()
+    }
+
+    #[test]
+    fn calm_eyes_are_the_ones_in_the_logo() {
+        let logo = include_str!("../../../assets/brand/logo-small.svg");
+        assert!(logo.contains(r#"<circle cx="366" cy="612" r="74""#));
+        assert!(logo.contains("M556 553H728M556 672H664"));
+        let calm = Look::default();
+        for (x, y) in spots(calm, Eye::Ring) {
+            assert!((x.hypot(y) - 74.).abs() < 0.2, "{x} {y}");
+        }
+        let (cx, cy) = Eye::Lines.center();
+        let lines = spots(calm, Eye::Lines);
+        let ends = [0, SEGMENTS, SEGMENTS + 1, SEGMENTS * 2 + 1].map(|at| lines[at]);
+        let ends = ends.map(|(x, y)| (x + cx, y + cy));
+        assert_eq!(
+            ends,
+            [(556., 553.), (728., 553.), (556., 672.), (664., 672.)]
+        );
+    }
+
+    #[test]
+    fn closed_eyes_are_flat() {
+        for eye in [Eye::Ring, Eye::Lines] {
+            let spots = spots(Look::new(0., 0., 1.), eye);
+            assert!(spots.iter().all(|(_, y)| (y - 12.).abs() < 6.), "{eye:?}");
+        }
+        let lines = spots(Look::new(0., 0., 1.), Eye::Lines);
+        assert_eq!(lines[SEGMENTS].0, lines[SEGMENTS * 2 + 1].0, "两条要一样长");
+    }
+
     #[test]
     fn worried_eyes_mirror_each_other() {
         for t in [0., 0.3, 1.] {
-            let (left, right) = (worry_at(Eye::O, t), worry_at(Eye::K, 1. - t));
+            let (left, right) = (worry_at(Eye::Ring, t), worry_at(Eye::Lines, 1. - t));
             assert!((left.0 + right.0).abs() < 1e-3 && (left.1 - right.1).abs() < 1e-3);
         }
         assert!(
-            worry_at(Eye::O, 1.).1 < worry_at(Eye::O, 0.).1,
+            worry_at(Eye::Ring, 1.).1 < worry_at(Eye::Ring, 0.).1,
             "里面应该更高"
         );
     }
@@ -184,8 +231,8 @@ mod tests {
     #[test]
     fn different_looks_have_different_names() {
         let smile = Look::new(1., 0., 0.);
-        assert_ne!(smile.name(Eye::O), smile.name(Eye::K));
-        assert_ne!(smile.name(Eye::O), Look::default().name(Eye::O));
+        assert_ne!(smile.name(Eye::Ring), smile.name(Eye::Lines));
+        assert_ne!(smile.name(Eye::Ring), Look::default().name(Eye::Ring));
         // 差别小到看不出来的，共用同一张图。
         assert_eq!(Look::new(0.99, 0., 0.), smile);
     }

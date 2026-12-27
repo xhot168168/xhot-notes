@@ -27,6 +27,7 @@ const LIVE: Duration = Duration::from_secs(14);
 
 enum Do {
     Feel(Mood),
+    Nod,
     /// 刘海探头或缩回。
     Peek(bool),
     Wait,
@@ -48,6 +49,10 @@ const SCRIPT: &[(Do, f32, &str)] = &[
     (Feel(Mood::Calm), 1., ""),
     (Wait, 9.08, "眨眼"),
     (Wait, 0.3, ""),
+    (Nod, 0.06, "开始点头"),
+    (Wait, 0.12, "头最低"),
+    (Wait, 0.12, "抬头"),
+    (Wait, 0.4, "点完头"),
     (Peek(true), 0.06, "探头一点"),
     (Wait, 0.05, "探头一半"),
     (Wait, 0.2, "探出来往下看"),
@@ -91,6 +96,7 @@ impl Stage {
     fn act(&mut self, step: &Do, seconds: f32) {
         match step {
             Feel(mood) => self.actor.set_mood(*mood),
+            Nod => self.actor.nod(),
             Peek(out) => {
                 self.peek.aim(if *out { 1. } else { 0. });
                 if *out {

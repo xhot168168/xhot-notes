@@ -22,11 +22,11 @@ pub struct Texts {
     pub code: &'static str,
     pub quote: &'static str,
     pub task: &'static str,
+    pub bullets: &'static str,
+    pub numbers: &'static str,
 
-    pub saving: &'static str,
     pub saved: &'static str,
-    pub not_saved: fn(&str) -> String,
-    /// 悬停在「没存上」上时看到的全文，参数是系统给的原因。
+    /// 悬停在没存上的原因上时看到的全文，参数是系统给的原因。
     pub not_saved_more: fn(&str) -> String,
     /// 刘海里的短句。
     pub jotted: &'static str,
@@ -120,10 +120,10 @@ const ZH: Texts = Texts {
     code: "行内代码",
     quote: "引用",
     task: "待办",
+    bullets: "无序列表",
+    numbers: "有序列表",
 
-    saving: "正在保存",
     saved: "已保存",
-    not_saved: |reason| format!("没存上：{reason}"),
     not_saved_more: |reason| format!("没存上，内容还在，会自动再试。\n{reason}"),
     jotted: "已记下",
     no_permission: "没有写入权限",
@@ -216,10 +216,10 @@ const EN: Texts = Texts {
     code: "Inline code",
     quote: "Quote",
     task: "To-do",
+    bullets: "Bulleted list",
+    numbers: "Numbered list",
 
-    saving: "Saving",
     saved: "Saved",
-    not_saved: |reason| format!("Not saved: {reason}"),
     not_saved_more: |reason| {
         format!("Not saved. Your text is still here and will be retried.\n{reason}")
     },

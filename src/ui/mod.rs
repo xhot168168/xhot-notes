@@ -8,6 +8,7 @@ mod keys;
 pub mod mascot;
 mod peek;
 mod picker;
+mod puff;
 mod settings_page;
 mod shelf;
 mod shell;

@@ -1,4 +1,4 @@
-//! XHot：悬停时在刘海左侧探头，保存后眯眼笑一下，存不上时发愁。
+//! XHot：悬停时在刘海左侧探头，存好后点一下头，收起时眯眼笑一下，存不上时发愁。
 //!
 //! 静止时不需要重画。外面每次画之前调 [`Mascot::tick`]，之后若 [`Mascot::is_moving`]
 //! 就接着画下一帧，否则等 [`Mascot::next_wake`] 那么久再画；看不见时不用等。
@@ -29,6 +29,11 @@ const SMILE: f32 = 1.4;
 /// 探头后往下看多久，秒。
 const GLANCE: f32 = 0.45;
 const BLINK: f32 = 0.24;
+/// 点一下头多久，秒。
+const NOD: f32 = 0.42;
+/// 点头时身子压低多少，单位是身高；眼睛往下移多少，相当于往下看的几成。
+const NOD_DIP: f32 = 0.1;
+const NOD_GAZE: f32 = 0.9;
 /// 隔多久眨一次眼，长短不一才不像机器。
 const BLINK_GAPS: [f32; 4] = [10., 8.5, 12., 9.5];
 /// 笑的时候往上弹的初速度，每秒几个身高。
@@ -83,8 +88,9 @@ pub struct Mascot {
     gaze: Joint,
     /// 离地多高，单位是身高；负数是压扁。
     hop: Joint,
-    /// 还要笑多久、往下看多久、眨多久，秒。
+    /// 还要笑多久、往下看多久、点多久头、眨多久，秒。
     smile_left: f32,
+    nod_left: f32,
     glance_left: f32,
     blink_left: f32,
     /// 多久后眨眼。
@@ -103,6 +109,7 @@ impl Default for Mascot {
             gaze: Joint::default(),
             hop: Joint::default(),
             smile_left: 0.,
+            nod_left: 0.,
             glance_left: 0.,
             blink_left: 0.,
             blink_in: BLINK_GAPS[0],
@@ -136,6 +143,13 @@ impl Mascot {
     /// 往下看一眼。刘海开始探头时叫一次，眼睛一露出来就望着鼠标。
     pub fn glance(&mut self) {
         self.glance_left = GLANCE;
+        self.fresh = true;
+    }
+
+    /// 点一下头，顺带眨一下眼。
+    pub fn nod(&mut self) {
+        self.nod_left = NOD;
+        self.blink_left = BLINK;
         self.fresh = true;
     }
 
@@ -175,6 +189,7 @@ impl Mascot {
         }
         self.blink_left = (self.blink_left - dt).max(0.);
         self.glance_left = (self.glance_left - dt).max(0.);
+        self.nod_left = (self.nod_left - dt).max(0.);
 
         let [smile, worry, gaze] = self.goals();
         self.smile.follow(smile, 24., 1., dt);
@@ -199,6 +214,7 @@ impl Mascot {
         self.fresh
             || self.blink_left > 0.
             || self.glance_left > 0.
+            || self.nod_left > 0.
             || !self.smile.is_still(smile)
             || !self.worry.is_still(worry)
             || !self.gaze.is_still(gaze)
@@ -226,10 +242,13 @@ impl Mascot {
         } else {
             0.
         };
+        // 低头快、抬头慢，两头都是缓着来的。
+        let through = 1. - self.nod_left / NOD;
+        let dip = (std::f32::consts::PI * through.powf(0.8)).sin().powi(2);
         Pose {
             look: Look::new(self.smile.value, self.worry.value, shut),
-            gaze: self.gaze.value,
-            hop: self.hop.value,
+            gaze: self.gaze.value + NOD_GAZE * dip,
+            hop: self.hop.value - NOD_DIP * dip,
         }
     }
 
@@ -335,7 +354,7 @@ impl Pose {
             radius: face::BODY_RADIUS * unit,
         };
         body.paint(at(face::BODY_CENTER), color, window, cx);
-        for eye in [Eye::O, Eye::K] {
+        for eye in [Eye::Ring, Eye::Lines] {
             let (x, y) = eye.center();
             let svg = self.look.svg(eye);
             let sprite = Sprite {
@@ -426,6 +445,40 @@ mod tests {
         play(&mut mascot, 0.5);
         assert!(!mascot.is_moving());
         assert_eq!(mascot.pose().look, Look::default());
+    }
+
+    #[test]
+    fn nods_once_with_a_blink_and_stops() {
+        let mut mascot = Mascot::default();
+        let rest = mascot.pose();
+        mascot.nod();
+        let (mut lowest, mut shut, mut frames, mut turns) = (0f32, false, 0, 0);
+        let (mut before, mut falling) = (0., true);
+        while mascot.is_moving() {
+            mascot.tick(FRAME);
+            let pose = mascot.pose();
+            assert!(
+                (pose.hop - before).abs() < 0.02,
+                "一帧里跳了 {}",
+                pose.hop - before
+            );
+            if falling != (pose.hop < before) && pose.hop != before {
+                falling = !falling;
+                turns += 1;
+            }
+            before = pose.hop;
+            lowest = lowest.min(pose.hop);
+            shut |= pose.look == Look::new(0., 0., 1.);
+            frames += 1;
+            assert!(frames < 100, "停不下来");
+        }
+        assert!((-0.11..-0.09).contains(&lowest), "{lowest}");
+        assert!(shut, "要眨一下眼");
+        assert_eq!(turns, 1, "只低一次头");
+        assert!((45..60).contains(&frames), "约 0.4 秒：{frames} 帧");
+        let end = mascot.pose();
+        assert_eq!(end.look, rest.look);
+        assert!((end.hop - rest.hop).abs() < 1e-6 && (end.gaze - rest.gaze).abs() < 1e-6);
     }
 
     #[test]
