@@ -26,6 +26,8 @@ const ANNOUNCE: (f32, f32) = (96., 2.);
 const ANNOUNCE_TIME: f32 = 1.2;
 /// 缩成细边时的宽高。比刘海窄，像顶边垂下来的一个小把手；再高就碰到浏览器标签上的字了。
 const EDGE: (f32, f32) = (112., 6.);
+/// 不画刘海时，贴着屏幕顶边多高的一条仍然认鼠标。再高就碰到底下的窗口了。
+const TOUCH: f32 = 2.;
 /// 展开后鼠标出界多远仍算在上面，免得擦边就收。
 const OPEN_SLACK: f32 = 10.;
 /// 拖着文件离多近就展开。
@@ -37,6 +39,8 @@ enum Look {
     Full,
     /// 底下的窗口最大化了，又没有菜单栏隔着，缩成贴顶细边。
     Edge,
+    /// 设置里关掉了，平时看不见；鼠标碰到顶边中央才露出一条细边。
+    Hidden,
     /// 完全不见，也不理会鼠标，只能用快捷键或托盘打开。
     Gone,
 }
@@ -181,8 +185,7 @@ impl Notch {
         if (due || moved)
             && let Some(screen) = &self.screen
         {
-            let drawn = screen.notch.is_none() && self.settings.drawn_notch;
-            self.cover = if drawn {
+            self.cover = if screen.notch.is_none() {
                 eyes.cover(screen)
             } else {
                 Cover::Clear
@@ -225,15 +228,15 @@ impl Notch {
             passing: held_elsewhere,
             files,
         };
-        let dwell = if look == Look::Edge && !files {
+        let dwell = if matches!(look, Look::Edge | Look::Hidden) && !files {
             EDGE_DWELL
         } else {
             DWELL
         };
         self.trigger.advance(elapsed, seen, summon, dwell);
 
-        // 细边底下是浏览器标签，悬停模式下点它是想点标签。
-        let yields = look == Look::Edge && summon == Summon::Hover && !self.is_open();
+        // 底下是浏览器标签时，悬停模式下点它是想点标签。
+        let yields = self.is_over_tabs() && summon == Summon::Hover && !self.is_open();
         if clicked {
             if !on {
                 self.trigger.dismiss(busy);
@@ -345,7 +348,7 @@ impl Notch {
                 (rest.0 + ANNOUNCE.0, rest.1 + ANNOUNCE.1)
             }
             Phase::Resting => rest,
-            Phase::Peeking => (rest.0 + PEEK.0, rest.1 + PEEK.1),
+            Phase::Peeking => (rest.0 + PEEK.0, rest.1.max(EDGE.1) + PEEK.1),
             Phase::Open => self.settings.panel.size(),
         };
         self.width.aim(width);
@@ -353,7 +356,8 @@ impl Notch {
         self.reveal.aim(if self.is_open() { 1. } else { 0. });
 
         // 收完才撤走窗口，动画才看得见。
-        let shown = self.look() != Look::Gone || self.is_open() || self.is_moving();
+        let seen = matches!(self.look(), Look::Full | Look::Edge);
+        let shown = seen || self.trigger.phase() != Phase::Resting || self.is_moving();
         if shown != self.shown {
             self.shown = shown;
             // 撤走的窗口拿不到键盘，要先显示。
@@ -370,18 +374,21 @@ impl Notch {
     fn look(&self) -> Look {
         match &self.screen {
             Some(screen) if screen.notch.is_some() => Look::Full,
-            Some(screen) if self.settings.drawn_notch => match self.cover {
-                Cover::Clear => Look::Full,
-                // 菜单栏把最大化的窗口隔在下面，刘海不挡它。
-                Cover::Maximized if screen.menu_bar > 0. => Look::Full,
-                Cover::Maximized => Look::Edge,
-                Cover::Fullscreen => Look::Gone,
-            },
-            _ => Look::Gone,
+            Some(_) if self.cover == Cover::Fullscreen => Look::Gone,
+            Some(_) if !self.settings.drawn_notch => Look::Hidden,
+            Some(_) if self.is_over_tabs() => Look::Edge,
+            Some(_) => Look::Full,
+            None => Look::Gone,
         }
     }
 
-    /// 看不见的刘海不响应鼠标，否则像是凭空弹出来。
+    /// 底下的窗口最大化了，又没有菜单栏把它隔开。
+    fn is_over_tabs(&self) -> bool {
+        let bare = |screen: &Screen| screen.notch.is_none() && screen.menu_bar <= 0.;
+        self.cover == Cover::Maximized && self.screen.as_ref().is_some_and(bare)
+    }
+
+    /// 全屏时不响应鼠标，免得看视频、玩游戏时弹出来。
     fn summon(&self) -> Summon {
         if self.look() == Look::Gone {
             Summon::Manual
@@ -395,7 +402,7 @@ impl Notch {
         match self.look() {
             Look::Full => (width, height),
             Look::Edge => EDGE,
-            Look::Gone => (width, 0.),
+            Look::Hidden | Look::Gone => (width, 0.),
         }
     }
 
@@ -465,6 +472,9 @@ impl Notch {
         if self.trigger.phase() == Phase::Resting {
             // 正在收起的面板不算，否则鼠标还在里面就又展开了。
             (outline.width, outline.height) = self.resting_size();
+        }
+        if self.look() == Look::Hidden {
+            outline.height = outline.height.max(TOUCH);
         }
         cursor.screen == screen.id
             && outline.contains((cursor.at.0 - screen.size.0 / 2., cursor.at.1), slack)
@@ -824,6 +834,63 @@ mod tests {
         test.world.cover = Cover::Clear;
         test.at(PLAIN, 0., 800.).run(2.);
         assert_eq!(test.size(), DRAWN);
+    }
+
+    #[test]
+    fn without_a_drawn_notch_the_top_edge_still_opens_it() {
+        for y in [0., 1.] {
+            let mut test = Test::new(PLAIN, with(|s| s.drawn_notch = false));
+            assert_eq!(test.size().1, 0.);
+            assert!(test.took(&Order::Show(false)), "平时什么也看不见");
+            test.at(PLAIN, 80., y).run(0.2);
+            assert!(!test.notch.is_open(), "只是路过");
+            assert!(test.took(&Order::Show(true)), "先露出一条细边");
+            test.run(0.4);
+            assert!(test.notch.is_open());
+            test.at(PLAIN, 0., 900.).run(1.5);
+            assert!(!test.notch.is_open());
+            assert!(test.took(&Order::Show(false)), "收起后又看不见");
+            // 稍微低一点就是别的窗口，不算碰到。
+            test.at(PLAIN, 0., 6.).run(1.);
+            assert!(!test.notch.is_open());
+        }
+    }
+
+    #[test]
+    fn without_a_drawn_notch_clicks_and_choices_still_count() {
+        let hidden = |summon| {
+            with(|s| {
+                s.drawn_notch = false;
+                s.summon = summon;
+            })
+        };
+        let mut test = Test::new(PLAIN, hidden(Summon::Click));
+        test.at(PLAIN, 0., 0.).run(1.);
+        assert!(!test.notch.is_open(), "点击模式要点");
+        test.tap();
+        assert!(test.notch.is_open() && test.notch.is_engaged());
+
+        let mut test = Test::new(PLAIN, hidden(Summon::Hover));
+        test.at(PLAIN, 0., 0.).tap();
+        assert!(test.notch.is_open(), "悬停模式点一下也马上开");
+
+        let mut test = Test::new(PLAIN, hidden(Summon::Manual));
+        test.at(PLAIN, 0., 0.).run(1.).tap();
+        assert!(!test.notch.is_open());
+
+        let mut test = Test::new(PLAIN, hidden(Summon::Hover));
+        test.world.cover = Cover::Fullscreen;
+        test.run(2.);
+        test.at(PLAIN, 0., 0.).run(1.).tap();
+        assert!(!test.notch.is_open(), "全屏时不打扰");
+
+        // 没有菜单栏隔着时，底下是浏览器标签。
+        let mut test = Test::new(PLAIN, hidden(Summon::Hover));
+        test.world.cover = Cover::Maximized;
+        test.run(2.);
+        test.at(PLAIN, 0., 0.).run(0.1);
+        test.tap().run(1.);
+        assert!(!test.notch.is_open(), "点的是底下的标签");
     }
 
     #[test]
