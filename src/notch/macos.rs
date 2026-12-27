@@ -36,8 +36,11 @@ impl Native {
     /// 建好窗口后调用一次。
     pub fn prepare(&self) {
         // 带标题栏样式的窗口会被系统压到菜单栏下面，换成无边框才能贴住屏幕顶边。
+        // 换样式时系统会让视图不再接收按键，要还给它，不然拿到键盘也打不进字。
+        let keys_go_to = self.0.firstResponder();
         self.0
             .setStyleMask(NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel);
+        self.0.makeFirstResponder(keys_go_to.as_deref());
         self.0.setHasShadow(false);
         // 默认的淡入淡出会让还键盘时的收走再放回闪约 0.15 秒。
         self.0.setAnimationBehavior(NSWindowAnimationBehavior::None);
