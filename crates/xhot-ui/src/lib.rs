@@ -16,6 +16,7 @@ macro_rules! shortcut {
 
 pub mod icons;
 pub mod lang;
+pub mod menu;
 pub mod ripple;
 pub mod sprite;
 pub mod sun_moon;
