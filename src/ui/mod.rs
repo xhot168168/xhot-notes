@@ -26,8 +26,7 @@ use futures::channel::mpsc;
 use futures::future::{self, Either};
 use gpui::{
     App, Application, KeyBinding, Menu, MenuItem, OsAction, WindowBackgroundAppearance,
-    WindowBounds, WindowKind, WindowOptions, WindowingRequest, actions, bounds, point, prelude::*,
-    px, size,
+    WindowBounds, WindowKind, WindowOptions, actions, bounds, point, prelude::*, px, size,
 };
 use xhot_ui::{Lang, shortcut, text_input};
 
@@ -88,12 +87,16 @@ fn bind_keys(cx: &mut App) {
     ]);
 }
 
-/// 程序本身，还没有启动。不进程序坞，也不出现在切换列表里。
+/// 程序本身，还没有启动。在 macOS 上不进程序坞，也不出现在切换列表里。
 ///
 /// 要在启动前就说好：GPUI 默认先登记成普通程序，启动后再改，程序坞里会闪一下。
-/// 「无界面」在 macOS 上只是这个意思，照样能开窗口；在 Windows 上没有作用。
+/// 「无界面」只在 macOS 上是这个意思，照样能开窗口；Windows 上是真的开不了窗口，不能用。
+/// 那边靠窗口样式不上任务栏。
 pub fn application() -> Application {
-    gpui_platform::application().with_windowing(WindowingRequest::Headless)
+    let app = gpui_platform::application();
+    #[cfg(target_os = "macos")]
+    let app = app.with_windowing(gpui::WindowingRequest::Headless);
+    app
 }
 
 /// 打开刘海窗口。
