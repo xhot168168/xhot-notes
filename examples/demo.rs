@@ -395,7 +395,8 @@ fn main() {
         for (file, text) in OTHERS {
             fs::write(folders.notes.join(file), text).expect("写不了示例笔记");
         }
-        let tabs = r#"{"tabs":["灵感.md","今日计划.md","周报.md"],"active":"今日计划.md"}"#;
+        let tabs = r#"{"tabs":["灵感.md","今日计划.md","周报.md"],"active":"今日计划.md",
+            "notes":{"灵感.md":{},"今日计划.md":{},"周报.md":{}}}"#;
         fs::write(state.join("notes.json"), tabs).expect("写不了标签");
     }
     let notes = folders.notes.clone();

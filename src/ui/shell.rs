@@ -16,7 +16,6 @@ use xhot_ui::{Appearance, FONT, Lang, Theme};
 
 use super::all_notes::AllNotes;
 use super::mascot::{Mascot, Mood};
-use super::peek::Nod;
 use super::settings_page::SettingsPage;
 use super::swipe::Swipe;
 use super::tabs::{self, TabBar};
@@ -80,10 +79,10 @@ pub struct Shell {
 
     pub(super) mascot: Mascot,
     mascot_moved: Instant,
-    pub(super) nod: Nod,
-    pub(super) nod_timer: Option<Task<()>>,
-    /// 上次存下新内容是什么时候。
-    pub(super) jotted: Option<Instant>,
+    /// 静止之后叫醒它眨眼。
+    mascot_wake: Option<Task<()>>,
+    /// 因为收起面板而存下了内容，正在刘海里说一声。
+    pub(super) announced: bool,
     pub(super) saved: Saved,
     pub(super) unsaved_since: Option<Instant>,
     pub(super) pending_save: Option<Task<()>>,
@@ -101,7 +100,7 @@ pub struct Shell {
     eyes: Box<dyn Eyes>,
     calls: UnboundedSender<Call>,
     /// 上次看外面是什么时候。
-    watched: Instant,
+    pub(super) watched: Instant,
     /// 上次画动画是什么时候；没在动时是空的。
     drawn: Option<Instant>,
     closed: Option<Instant>,
@@ -211,9 +210,8 @@ impl Shell {
             swipe_rest: None,
             mascot: Mascot::default(),
             mascot_moved: now,
-            nod: Nod::default(),
-            nod_timer: None,
-            jotted: None,
+            mascot_wake: None,
+            announced: false,
             saved: Saved::Yes,
             unsaved_since: None,
             pending_save: None,
@@ -485,8 +483,10 @@ impl Shell {
         change: impl FnOnce(&mut Self, &Window) -> R,
     ) -> R {
         let (open, engaged) = (self.is_open(), self.notch.is_engaged());
+        let peeking = self.notch.is_peeking();
         let result = change(self, window);
         if !open && self.is_open() {
+            self.announced = false;
             // 上次停在别的页面，再展开时还是先看到笔记；去选文件夹的除外。
             if !self.picking && self.page != Page::Notes {
                 self.page = Page::Notes;
@@ -501,9 +501,14 @@ impl Shell {
             self.stop_recording(cx);
             // 下次只是悬停展开时，编辑器里不该还有光标。
             window.focus(&self.focus, cx);
-            if self.save(cx) {
-                self.nod(cx);
+            self.announced = self.save(cx);
+            if self.announced {
+                self.notch.announce();
             }
+        }
+        if self.notch.is_peeking() && !peeking {
+            self.advance_mascot();
+            self.mascot.glance();
         }
         if self.notch.is_moving() {
             cx.notify();
@@ -518,9 +523,15 @@ impl Shell {
     }
 
     fn advance_mascot(&mut self) {
-        let elapsed = self.mascot_moved.elapsed().as_secs_f32();
+        // 看不见的时候没人叫它，再久也不会错过什么。
+        let elapsed = self.mascot_moved.elapsed().as_secs_f32().min(60.);
         self.mascot_moved = Instant::now();
         self.mascot.tick(elapsed);
+    }
+
+    /// 底栏或刘海里看得见 XHot。
+    fn sees_mascot(&self) -> bool {
+        self.is_peeking() || self.notch.reveal() > 0. && self.page == Page::Notes
     }
 
     fn refresh_theme(&mut self, cx: &mut Context<Self>) {
@@ -545,7 +556,6 @@ impl Shell {
         let now = Instant::now();
         let elapsed = self.drawn.map_or(0., |at| (now - at).as_secs_f32());
         self.notch.tick(elapsed);
-        self.nod.tick(elapsed);
         self.slide.advance(elapsed, SLIDE, 1.);
         self.swipe.tick(elapsed);
         if let Some(toast) = &mut self.toast {
@@ -569,12 +579,19 @@ impl Shell {
             self.all_notes
                 .update(cx, |page, cx| page.set_theme(theme, cx));
         }
+        let sees_mascot = self.sees_mascot();
+        self.mascot_wake = (sees_mascot && !self.mascot.is_moving()).then(|| {
+            let wait = self.mascot.next_wake();
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(wait).await;
+                let _ = this.update(cx, |_, cx| cx.notify());
+            })
+        });
         let moving = self.notch.is_moving()
-            || self.nod.is_moving()
             || self.slide.is_moving()
             || self.swipe.is_moving() && !self.swipe.is_held()
             || self.toast.as_ref().is_some_and(Toast::is_moving)
-            || self.mascot.is_moving()
+            || sees_mascot && self.mascot.is_moving()
             || self.theme_shift.is_some()
             || self.sun_moon.is_moving() && self.page == Page::Settings;
         self.drawn = moving.then_some(now);
@@ -708,7 +725,7 @@ impl Render for Shell {
         self.tick(window, cx);
         self.update_tabs(cx);
         let theme = self.theme;
-        let outline = self.outline();
+        let outline = self.notch.outline();
         let reveal = self.notch.reveal();
         let fill = blend(gpui::black(), theme.background, reveal);
         let panel = self.settings.panel.size();
@@ -762,7 +779,7 @@ impl Render for Shell {
                     .size_full(),
                 )
             })
-            .children(self.render_peek(outline))
+            .children(self.render_peek())
             .when(content > 0., |root| {
                 root.child(
                     div()

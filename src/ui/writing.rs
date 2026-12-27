@@ -93,7 +93,6 @@ impl Shell {
             Ok(()) => {
                 if had_changes {
                     self.set_mood(Mood::Happy);
-                    self.jotted = Some(Instant::now());
                 }
                 self.saved = Saved::Yes;
             }

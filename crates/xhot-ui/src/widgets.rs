@@ -8,7 +8,7 @@ use gpui::{
 };
 
 use crate::ripple::ripple;
-use crate::{FONT, Theme};
+use crate::{Appearance, FONT, Theme};
 
 pub fn icon(data: &'static str, side: f32, color: Hsla) -> Svg {
     svg()
@@ -77,8 +77,10 @@ pub fn segment(
     chosen: bool,
     theme: &Theme,
 ) -> Stateful<Div> {
+    // 用淡色底配正文颜色，八种主题色都看得清。
+    let tint = theme.accent.opacity(0.24);
     let (fill, hover) = if chosen {
-        (theme.accent, theme.accent)
+        (tint, tint)
     } else {
         (gpui::transparent_black(), hover_fill(theme))
     };
@@ -89,11 +91,7 @@ pub fn segment(
         .flex_none()
         .items_center()
         .bg(fill)
-        .text_color(if chosen {
-            theme.on_accent
-        } else {
-            theme.secondary
-        })
+        .text_color(if chosen { theme.text } else { theme.secondary })
         .child(label.into())
 }
 
@@ -112,10 +110,10 @@ pub fn segments(theme: &Theme) -> Div {
 /// 开关。不能用时变淡，点击由调用方处理。
 pub fn switch(id: &'static str, on: bool, enabled: bool, theme: &Theme) -> Stateful<Div> {
     let (from, to) = if on { (0., 1.) } else { (1., 0.) };
-    let knob = if on {
-        theme.on_accent
-    } else {
-        theme.background
+    // 圆钮总是浅的，压在主题色上才分明。
+    let knob = match theme.appearance {
+        Appearance::Light => theme.background,
+        Appearance::Dark => theme.text,
     };
     div()
         .id(id)

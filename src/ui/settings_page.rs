@@ -155,7 +155,12 @@ impl Shell {
                 Some((texts.drawn_notch_more, theme.secondary)),
                 drawn,
             ))
-            .child(self.row(texts.display, None, self.render_displays(cx)))
+            // 屏幕名可能很长，放不下就另起一行。
+            .child(
+                self.row(texts.display, None, self.render_displays(cx))
+                    .flex_wrap()
+                    .gap_y(px(4.)),
+            )
             .child(self.line())
             .child(self.render_folder(cx))
             .child(self.line())
@@ -278,8 +283,8 @@ impl Shell {
         });
         segments(theme)
             .flex_shrink(1.)
+            .max_w_full()
             .flex_wrap()
-            .justify_end()
             .children(options)
     }
 

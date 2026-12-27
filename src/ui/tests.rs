@@ -543,21 +543,22 @@ fn closing_right_after_typing_nods(cx: &mut TestAppContext) {
     bench.open(cx);
     cx.simulate_input("买菜");
     cx.simulate_keystrokes("escape");
-    let nodding = |cx: &mut VisualTestContext| {
-        bench.shell.update(cx, |shell, _| {
+    let side = |cx: &mut VisualTestContext| {
+        bench.shell.update_in(cx, |shell, window, cx| {
+            shell.watch(window, cx);
             for _ in 0..200 {
                 shell.notch.tick(0.02);
-                shell.nod.tick(0.02);
             }
-            shell.outline().width > crate::notch::DRAWN.0 + 60.
+            shell.notch.side()
         })
     };
     assert!(bench.note("买菜.md").exists());
-    assert!(nodding(cx), "收起后还探着头");
-    cx.executor()
-        .advance_clock(std::time::Duration::from_secs(2));
-    cx.run_until_parked();
-    assert!(!nodding(cx), "过一会儿收回去");
+    assert!(side(cx) > 40., "收起后还探着头");
+    bench.shell.update(cx, |shell, _| {
+        assert!(shell.announced && shell.is_peeking());
+        shell.watched -= std::time::Duration::from_secs(2);
+    });
+    assert_eq!(side(cx), 0., "过一会儿收回去");
 }
 
 #[cfg(unix)]

@@ -188,9 +188,8 @@ impl AllNotes {
             row.title.clone()
         };
         let line = || div().flex().items_center().gap(px(8.));
-        pressable_on(("note", id.number()), 8., hover, theme.text)
+        let note = pressable_on(("note", id.number()), 8., hover, theme.text)
             .h(px(ROW))
-            .mx(px(10.))
             .px(px(12.))
             .flex()
             .flex_col()
@@ -232,7 +231,8 @@ impl AllNotes {
                     .text_color(theme.secondary)
                     .child(lit(row.excerpt.clone())),
             )
-            .on_click(cx.listener(move |_, _, _, cx| cx.emit(AllNotesEvent::Open(id))))
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(AllNotesEvent::Open(id))));
+        div().w_full().px(px(10.)).child(note)
     }
 }
 
