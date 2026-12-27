@@ -982,7 +982,7 @@ fn the_puff_moves_nothing_and_covers_no_other_words(cx: &mut TestAppContext) {
     let places = |cx: &mut VisualTestContext| BUTTONS.map(|name| cx.debug_bounds(name).unwrap());
     // 从冒出到快消失，字都在哪。
     let trip = |cx: &mut VisualTestContext| {
-        [0., 0.7, 0.6].map(|elapsed| {
+        [0., 0.5, 0.45].map(|elapsed| {
             bench.shell.update(cx, |shell, cx| {
                 shell.puff.get_or_insert_default().tick(elapsed);
                 cx.notify();

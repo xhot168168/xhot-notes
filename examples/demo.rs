@@ -251,7 +251,7 @@ const SAVE: Script = &[
     (Move(0., 500.), 0.3, ""),
     (Toggle, 0.8, ""),
     (Type("一"), 0.56, "刚冒出"),
-    (Look, 0.02, "放大了"),
+    (Look, 0.02, "升到一半"),
     (Look, 0.05, "变淡"),
     (Look, 1., "没有了"),
     (Type("二"), 0.7, "3.5 秒内不再冒"),
@@ -265,7 +265,7 @@ const SAVE_SMALL: Script = &[
     (Move(0., 500.), 0.3, ""),
     (Toggle, 0.8, ""),
     (Type("1"), 0.56, "小号英文刚冒出"),
-    (Look, 0.05, "小号英文放大了"),
+    (Look, 0.05, "小号英文升到一半"),
 ];
 
 const SAVE_SHELF: Script = &[
@@ -276,7 +276,7 @@ const SAVE_SHELF: Script = &[
     (CarryIn, 0.3, ""),
     (LetFilesGo, 1., ""),
     (Type("1"), 0.56, "有暂存架时刚冒出"),
-    (Look, 0.05, "有暂存架时放大了"),
+    (Look, 0.05, "有暂存架时升到一半"),
 ];
 
 const SAVE_UNDO: Script = &[
@@ -285,7 +285,7 @@ const SAVE_UNDO: Script = &[
     (Toggle, 0.8, ""),
     (DeleteBlank, 0.5, ""),
     (Type("一"), 0.56, "有撤销提示时刚冒出"),
-    (Look, 0.05, "有撤销提示时放大了"),
+    (Look, 0.05, "有撤销提示时升到一半"),
 ];
 
 /// README 的配图。先设好样子再展开，每一张都等动画停稳。
