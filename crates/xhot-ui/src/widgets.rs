@@ -1,7 +1,10 @@
 //! 各处共用的小控件。
 
+use std::time::Duration;
+
 use gpui::{
-    Context, Div, ElementId, Hsla, SharedString, Stateful, Svg, Window, div, prelude::*, px, svg,
+    Animation, AnimationExt as _, AnyView, App, Context, Div, ElementId, Hsla, SharedString,
+    Stateful, Svg, Window, div, ease_out_quint, prelude::*, px, svg,
 };
 
 use crate::ripple::ripple;
@@ -65,6 +68,95 @@ pub fn tool(
         .items_center()
         .justify_center()
         .aria_label(label)
+}
+
+/// 分段开关里的一段，选中的有底色。几段放进 [`segments`]。
+pub fn segment(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    chosen: bool,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let (fill, hover) = if chosen {
+        (theme.accent, theme.accent)
+    } else {
+        (gpui::transparent_black(), hover_fill(theme))
+    };
+    pressable_on(id, 6., hover, theme.text)
+        .h(px(24.))
+        .px(px(10.))
+        .flex()
+        .flex_none()
+        .items_center()
+        .bg(fill)
+        .text_color(if chosen {
+            theme.on_accent
+        } else {
+            theme.secondary
+        })
+        .child(label.into())
+}
+
+pub fn segments(theme: &Theme) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .gap(px(2.))
+        .p(px(2.))
+        .rounded(px(8.))
+        .bg(hover_fill(theme))
+        .text_size(px(13.))
+        .line_height(px(18.))
+}
+
+/// 开关。不能用时变淡，点击由调用方处理。
+pub fn switch(id: &'static str, on: bool, enabled: bool, theme: &Theme) -> Stateful<Div> {
+    let (from, to) = if on { (0., 1.) } else { (1., 0.) };
+    let knob = if on {
+        theme.on_accent
+    } else {
+        theme.background
+    };
+    div()
+        .id(id)
+        .w(px(38.))
+        .h(px(22.))
+        .flex_none()
+        .relative()
+        .rounded_full()
+        .bg(if on {
+            theme.accent
+        } else {
+            theme.text.opacity(0.22)
+        })
+        .when(enabled, |it| it.cursor_pointer())
+        .when(!enabled, |it| it.opacity(0.4))
+        .child(
+            div()
+                .absolute()
+                .top(px(3.))
+                .size(px(16.))
+                .rounded_full()
+                .bg(knob)
+                .with_animation(
+                    // 状态写进编号，每次切换都从头滑一次。
+                    (id, usize::from(on)),
+                    Animation::new(Duration::from_millis(180)).with_easing(ease_out_quint()),
+                    move |knob, t| knob.left(px(3. + 16. * (from + (to - from) * t))),
+                ),
+        )
+}
+
+/// 给 `tooltip` 用的说明。
+pub fn hint(
+    text: impl Into<SharedString>,
+    theme: &Theme,
+) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    let (text, theme) = (text.into(), *theme);
+    move |_, cx| {
+        let text = text.clone();
+        cx.new(|_| Hint { text, theme }).into()
+    }
 }
 
 /// 悬停时显示的全文。
