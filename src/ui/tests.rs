@@ -1093,6 +1093,23 @@ fn the_puff_moves_nothing_and_covers_no_other_words(cx: &mut TestAppContext) {
                 assert!(word.right() <= head.left());
                 assert!(word.left() >= before[1].right(), "不压着按钮");
             }
+            // 有暂存架时提示条在架子上面，头顶始终空着。
+            bench.shell.update_in(cx, |shell, window, cx| {
+                shell.puff = None;
+                shell.shelve(&[bench.root.join("合同.pdf")], window, cx);
+                (0..40).for_each(|_| shell.shelf.tick(0.05));
+            });
+            bench.open_fully(cx);
+            let undo = cx.debug_bounds("countdown").unwrap();
+            for word in trip(cx) {
+                assert!(word.bottom() <= head.top() + px(2.), "有暂存架也在头顶");
+                assert!((word.center().x - head.center().x).abs() < px(1.));
+                assert!(word.top() >= undo.bottom(), "不压着提示条");
+            }
+            bench.shell.update(cx, |shell, cx| {
+                shell.clear_shelf(cx);
+                (0..40).for_each(|_| shell.shelf.tick(0.05));
+            });
             bench.shell.update(cx, |shell, _| {
                 shell.puff = None;
                 shell.toast = None;

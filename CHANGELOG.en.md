@@ -5,6 +5,7 @@
 ## Unreleased
 
 - Settings can copy a prompt for AI assistants such as Claude Code and Codex, so they can find, create and edit your notes.
+- Fixed “Saved” appearing to the left of XHot when files are on the shelf. It now rises above XHot unless a message is there.
 
 ## 0.1.3 · 2026-12-28
 
