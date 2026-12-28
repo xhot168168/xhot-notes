@@ -7,8 +7,7 @@
 <p align="center">
   <a href="#download">Download</a> ·
   <a href="#how-to-use">How to use</a> ·
-  <a href="./CHANGELOG.en.md">Changelog</a> ·
-  <a href="#sponsor">Sponsor</a>
+  <a href="./CHANGELOG.en.md">Changelog</a>
 </p>
 
 Move the pointer to the top of your screen and the notch opens into a notes panel. Click anywhere else when you’re done and it closes. Works on macOS and Windows, with or without a notch.
@@ -41,14 +40,6 @@ If it won’t open the first time, click “Open Anyway” in “System Settings
 | **Hold files** | Drop files on the notch and drag them out when you need them. The originals stay where they are |
 
 Notes are plain `.md` files in an `XHot Notes` folder inside Documents. You can choose another folder in settings. XHot Notes never goes online and collects no data.
-
-## Sponsor
-
-XHot Notes is free and open source, with no ads. If you like it, you’re welcome to add some fuel to XHot’s fire, or star the repo.
-
-<p align="center">
-  <img src="./assets/readme/sponsor-wechat.png" width="300" alt="WeChat sponsor code, payable to OK XHot. Scan it with WeChat.">
-</p>
 
 ## Run from source
 
