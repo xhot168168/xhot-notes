@@ -7,8 +7,7 @@
 <p align="center">
   <a href="#下载">下载</a> ·
   <a href="#使用方法">使用方法</a> ·
-  <a href="./CHANGELOG.md">更新记录</a> ·
-  <a href="#赞助">赞助</a>
+  <a href="./CHANGELOG.md">更新记录</a>
 </p>
 
 鼠标移到屏幕顶部，刘海就会展开成笔记面板；写完点一下别处，它就收回去。支持 macOS 和 Windows，没有刘海的屏幕也能用。
@@ -41,14 +40,6 @@
 | **暂存文件** | 把文件拖到刘海上，要用的时候再拖出去，原文件不会移动 |
 
 笔记都是普通的 `.md` 文件，默认保存在「文稿」（Windows 是「文档」）的 `XHot Notes` 文件夹里，可以在设置里更换位置。XHot Notes 不联网，也不收集数据。
-
-## 赞助
-
-XHot Notes 免费、开源，没有广告。如果你喜欢它，欢迎给 XHot 添把柴，或者点个 Star。
-
-<p align="center">
-  <img src="./assets/readme/sponsor-wechat.png" width="300" alt="微信赞助码，收款方 OK XHot。请用微信扫一扫。">
-</p>
 
 ## 从源码运行
 
