@@ -9,8 +9,9 @@ use objc2_app_kit::{
     NSView, NSWindow, NSWindowAnimationBehavior, NSWindowCollectionBehavior, NSWindowStyleMask,
 };
 use objc2_core_graphics::{
-    CGEventSource, CGEventSourceStateID, CGEventType, CGWindowListCopyWindowInfo,
-    CGWindowListOption,
+    CGBitmapContextCreate, CGColorSpace, CGContext, CGEventSource, CGEventSourceStateID,
+    CGEventType, CGImage, CGImageAlphaInfo, CGImageByteOrderInfo, CGRectNull, CGWindowImageOption,
+    CGWindowListCopyWindowInfo, CGWindowListOption, kCGColorSpaceDisplayP3,
 };
 use objc2_foundation::{
     NSArray, NSDictionary, NSNumber, NSPoint, NSRect, NSSize, NSString, ns_string,
@@ -18,7 +19,7 @@ use objc2_foundation::{
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 use super::cover::{Cover, Front, Rect, judge};
-use super::{Cursor, Mouse, Order, Screen};
+use super::{Cursor, Mouse, Order, Picture, Screen};
 
 pub struct Native(Retained<NSWindow>);
 
@@ -80,6 +81,41 @@ impl Native {
                 }
             }
         }
+    }
+
+    /// 只拍自己的窗口，不需要录屏权限。
+    fn picture(&self) -> Option<Picture> {
+        // 系统推荐的新接口没有录屏权限就不能用，拍自己也不行。
+        #[allow(deprecated)]
+        let image = objc2_core_graphics::CGWindowListCreateImage(
+            // SAFETY: 系统的常量，一直有效。
+            unsafe { CGRectNull },
+            CGWindowListOption::OptionIncludingWindow,
+            self.0.windowNumber().try_into().ok()?,
+            CGWindowImageOption::BoundsIgnoreFraming | CGWindowImageOption::BestResolution,
+        )?;
+        let (width, height) = (CGImage::width(Some(&image)), CGImage::height(Some(&image)));
+        // GPUI 按 Display P3 上色，画面却是屏幕自己的颜色，要转回来。
+        // SAFETY: 系统的常量，一直有效。
+        let space = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceDisplayP3 }))?;
+        let mut pixels = vec![0; width * height * 4];
+        let layout = CGImageByteOrderInfo::Order32Little.0 | CGImageAlphaInfo::PremultipliedFirst.0;
+        // SAFETY: 缓冲区正好装得下，画布在它之前释放。
+        let canvas = unsafe {
+            CGBitmapContextCreate(
+                pixels.as_mut_ptr().cast(),
+                width,
+                height,
+                8,
+                width * 4,
+                Some(&space),
+                layout,
+            )
+        }?;
+        let area = NSRect::new(NSPoint::ZERO, NSSize::new(width as f64, height as f64));
+        CGContext::draw_image(Some(&canvas), area, Some(&image));
+        drop(canvas);
+        Some(Picture { width, pixels })
     }
 
     fn place(&self, screen: NSRect, (width, height): (f32, f32)) {
@@ -144,6 +180,10 @@ impl super::Eyes for Eyes {
 
     fn cover(&mut self, screen: &Screen) -> Cover {
         cover(screen).unwrap_or_default()
+    }
+
+    fn picture(&mut self, window: &Window) -> Option<Picture> {
+        Native::of(window)?.picture()
     }
 }
 

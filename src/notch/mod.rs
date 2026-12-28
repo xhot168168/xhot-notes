@@ -12,6 +12,7 @@ pub mod trigger;
 pub mod platform;
 
 use cover::Cover;
+use gpui::Window;
 
 /// 以下坐标都是逻辑像素，原点在所在屏幕的左上角。
 #[derive(Clone, Debug, PartialEq)]
@@ -55,12 +56,23 @@ pub struct Mouse {
     pub files: bool,
 }
 
+/// 窗口此刻的画面，每个像素依次是蓝绿红和不透明度。
+pub struct Picture {
+    /// 一行多少个像素。
+    pub width: usize,
+    pub pixels: Vec<u8>,
+}
+
 /// 从哪里得知外面的情况。演示和测试用脚本代替真的。
 pub trait Eyes {
     fn mouse(&mut self) -> Mouse;
     fn screens(&mut self) -> Vec<Screen>;
     /// 这块屏幕顶部中央被什么窗口占着。
     fn cover(&mut self, screen: &Screen) -> Cover;
+    /// 拍下自己的窗口，拍不到时没有。
+    fn picture(&mut self, _: &Window) -> Option<Picture> {
+        None
+    }
     /// 演示时用户可能正在别处打字，不能真的把键盘拿走。
     fn may_take_keyboard(&self) -> bool {
         true

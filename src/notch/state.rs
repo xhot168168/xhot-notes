@@ -4,8 +4,8 @@
 use std::time::Duration;
 
 use super::cover::Cover;
-use super::motion::{CLOSE, OPEN, Spring};
-use super::shape::Outline;
+use super::motion::{CLOSE, OPEN, POUR, SWALLOW, Spring, mix, smooth};
+use super::shape::{Funnel, Outline};
 use super::trigger::{DWELL, EDGE_DWELL, Phase, Seen, Trigger};
 use super::{Cursor, DRAWN, Eyes, MARGIN, Order, Screen};
 use crate::settings::{Settings, Summon};
@@ -30,6 +30,13 @@ const ANNOUNCE: (f32, f32) = (96., 2.);
 const ANNOUNCE_TIME: f32 = 1.2;
 /// 展开到这时，刘海里的东西已经淡完了。
 pub const PEEK_GONE: f32 = 0.2;
+/// 收起时先收紧上面再往上滑，两步有一段重叠：底边到这时才离开原处，到 `PINCHED` 时上面已经收到最紧。
+const LANDED: f32 = 0.9;
+const PINCHED: f32 = 0.45;
+/// 展开冲过头时，面板比原来多宽、多高（占自身的比例，再乘冲过头的量）。
+const STRETCH: (f32, f32) = (0.35, 0.6);
+/// 吸进去后刘海鼓起多少，乘冲过头的量。
+const GULP: (f32, f32) = (220., 90.);
 /// 缩成细边时的宽高。比刘海窄，像顶边垂下来的一个小把手；再高就碰到浏览器标签上的字了。
 const EDGE: (f32, f32) = (112., 6.);
 /// 不画刘海时，贴着屏幕顶边多高的一条仍然认鼠标。再高就碰到底下的窗口了。
@@ -75,10 +82,13 @@ pub struct Notch {
     shown: bool,
     orders: Vec<Order>,
 
+    /// 刘海自己的宽高。面板展开着的时候停在展开前的样子。
     width: Spring,
     height: Spring,
-    /// 0 是黑色的刘海，1 是主题底色的面板。
-    reveal: Spring,
+    /// 面板流出来多少：0 全在刘海里，1 完全展开。两头都会冲过去一点再弹回来。
+    flow: Spring,
+    /// 面板展开后的宽高。
+    panel: (Spring, Spring),
     /// 刘海里的 XHot 和标题露出了多少。
     peek: Spring,
 }
@@ -103,7 +113,8 @@ impl Notch {
             orders: Vec::new(),
             width: Spring::new(0.),
             height: Spring::new(0.),
-            reveal: Spring::new(0.),
+            flow: Spring::new(0.),
+            panel: (Spring::new(0.), Spring::new(0.)),
             peek: Spring::new(0.),
         }
     }
@@ -174,22 +185,60 @@ impl Notch {
     }
 
     pub fn is_moving(&self) -> bool {
-        let springs = [&self.width, &self.height, &self.reveal, &self.peek];
+        let (wide, tall) = (&self.panel.0, &self.panel.1);
+        let springs = [
+            &self.width,
+            &self.height,
+            &self.flow,
+            wide,
+            tall,
+            &self.peek,
+        ];
         springs.into_iter().any(Spring::is_moving)
     }
 
     /// 0 是黑色的刘海，1 是完全展开的面板。
     pub fn reveal(&self) -> f32 {
-        self.reveal.value.clamp(0., 1.)
+        self.flow.value.clamp(0., 1.)
+    }
+
+    /// 刘海自己现在的宽高，不算流出来的面板。
+    pub fn neck(&self) -> (f32, f32) {
+        (self.width.value, self.height.value.max(0.))
     }
 
     pub fn outline(&self) -> Outline {
+        let flow = self.flow.value;
         let reveal = self.reveal();
+        let (ear, corner) = (6. + 6. * reveal, 10. + 14. * reveal);
+        let neck = self.neck();
+        if flow <= 0. {
+            // 只有完整的刘海才鼓；细边和看不见的鼓起来会很突兀。
+            let gulp = if self.look() == Look::Full { -flow } else { 0. };
+            return Outline {
+                width: neck.0 + GULP.0 * gulp,
+                height: neck.1 + GULP.1 * gulp,
+                ear,
+                corner,
+                funnel: None,
+            };
+        }
+        let over = (flow - 1.).max(0.);
+        let panel = (self.panel.0.value, self.panel.1.value);
+        // 靠近刘海时不减速，冲进去才有劲让它鼓起来。
+        let risen = 1. - (1. - (flow / LANDED).min(1.)).powi(2);
+        let height = mix(neck.1, panel.1, risen) + panel.1 * STRETCH.1 * over;
+        let funnel = Funnel {
+            neck,
+            mouth: (panel.0 * (1. + STRETCH.0 * over), panel.1),
+            pinch: smooth((1. - flow) / (1. - PINCHED)),
+        };
         Outline {
-            width: self.width.value,
-            height: self.height.value.max(0.),
-            ear: 6. + 6. * reveal,
-            corner: 10. + 14. * reveal,
+            width: funnel.width(height),
+            height,
+            ear,
+            corner,
+            funnel: (funnel.pinch > 0.).then_some(funnel),
         }
     }
 
@@ -367,7 +416,15 @@ impl Notch {
         };
         self.width.advance(elapsed, feel, 300.);
         self.height.advance(elapsed, feel, 300.);
-        self.reveal.advance(elapsed, feel, 1.);
+        self.panel.0.advance(elapsed, OPEN, 300.);
+        self.panel.1.advance(elapsed, OPEN, 300.);
+        let feel_of_flow = if self.is_open() { POUR } else { SWALLOW };
+        let swollen = self.flow.value < 0.;
+        self.flow.advance(elapsed, feel_of_flow, 1.);
+        // 鼓完缩回原样就停住，再弹过去面板会又露出来一下。
+        if swollen && self.flow.value > 0. && !self.is_open() {
+            self.flow = Spring::new(0.);
+        }
         self.peek.advance(elapsed, feel, 1.);
         // 展开时留在原处淡出，看不见了再归零，收起时才不会又冒出来。
         if self.is_open() && self.reveal() > PEEK_GONE {
@@ -393,7 +450,8 @@ impl Notch {
         // 「已记下」说完再露出标题。
         let peeking = waiting && full && !announcing;
         let (width, height) = match phase {
-            Phase::Open => self.settings.panel.size(),
+            // 面板从刘海现在的样子里流出来，刘海自己不动。
+            Phase::Open => (self.width.target(), self.height.target()),
             _ if announcing => (rest.0 + ANNOUNCE.0, rest.1 + ANNOUNCE.1),
             _ if waiting => (rest.0 + self.peek_side() * 2., rest.1.max(EDGE.1) + PEEK.1),
             Phase::Peeking if !full => (rest.0, EDGE.1 + EDGE_GROWS),
@@ -404,7 +462,13 @@ impl Notch {
         }
         self.width.aim(width);
         self.height.aim(height);
-        self.reveal.aim(if self.is_open() { 1. } else { 0. });
+        self.flow.aim(if self.is_open() { 1. } else { 0. });
+        let panel = self.settings.panel.size();
+        if self.flow.value == 0. {
+            self.panel = (Spring::new(panel.0), Spring::new(panel.1));
+        }
+        self.panel.0.aim(panel.0);
+        self.panel.1.aim(panel.1);
 
         // 收完才撤走窗口，动画才看得见。
         let seen = matches!(self.look(), Look::Full | Look::Edge);
@@ -499,7 +563,7 @@ impl Notch {
         let from = if screen.notch.is_some() { height } else { 0. };
         self.width = Spring::new(width);
         self.height = Spring::new(from);
-        self.reveal = Spring::new(0.);
+        self.flow = Spring::new(0.);
         self.peek = Spring::new(0.);
         self.screen = Some(screen);
         self.place();
@@ -766,6 +830,78 @@ mod tests {
     }
 
     #[test]
+    fn closing_swells_the_notch_a_little_and_settles() {
+        for id in [REAL, PLAIN] {
+            let mut test = Test::new(id, Settings::default());
+            let rest = test.size();
+            test.notch.toggle(false, false);
+            test.run(1.);
+            assert_eq!(test.size(), PanelSize::Medium.size());
+            test.notch.dismiss(false);
+            let sizes = sizes_until_still(&mut test);
+            assert!(
+                sizes
+                    .iter()
+                    .all(|size| size.0 >= rest.0 && size.1 >= rest.1),
+                "{id}：比刘海还小，真刘海上看不见"
+            );
+            // 鼓起时最多高出 9，每 0.01 秒看一次也不会错过落进来的那一刻。
+            let landed = sizes.iter().position(|size| size.1 < rest.1 + 9.).unwrap();
+            let swollen = sizes[landed..].iter().map(|size| size.0).fold(0., f32::max);
+            assert!((6. ..24.).contains(&(swollen - rest.0)), "{id}：{swollen}");
+            assert_eq!(*sizes.last().unwrap(), rest);
+        }
+    }
+
+    #[test]
+    fn once_swallowed_the_panel_does_not_peek_out_again() {
+        let mut test = Test::new(PLAIN, Settings::default());
+        test.notch.toggle(false, false);
+        test.run(1.);
+        test.notch.dismiss(false);
+        while test.notch.reveal() > 0. {
+            test.run(0.01);
+        }
+        for _ in 0..150 {
+            test.run(0.01);
+            assert_eq!(test.notch.reveal(), 0., "面板又露出来了");
+        }
+        assert_eq!(test.size(), DRAWN);
+    }
+
+    #[test]
+    fn a_thin_edge_does_not_swell() {
+        let mut test = Test::new(PLAIN, Settings::default());
+        test.world.cover = Cover::Maximized;
+        test.run(2.);
+        test.notch.toggle(false, false);
+        test.run(1.);
+        test.notch.dismiss(false);
+        let sizes = sizes_until_still(&mut test);
+        let landed = sizes
+            .iter()
+            .position(|size| size.1 <= EDGE.1 + 0.5)
+            .unwrap();
+        assert!(sizes[landed..].iter().all(|size| size.0 < EDGE.0 + 1.));
+    }
+
+    #[test]
+    fn changing_its_mind_halfway_does_not_jump() {
+        let mut test = Test::new(REAL, Settings::default());
+        test.notch.toggle(false, false);
+        test.run(1.);
+        test.notch.dismiss(false);
+        test.run(0.12);
+        let before = test.size();
+        test.notch.toggle(false, false);
+        test.run(0.01);
+        let after = test.size();
+        assert!((before.0 - after.0).abs() < 30. && (before.1 - after.1).abs() < 30.);
+        test.run(1.);
+        assert_eq!(test.size(), PanelSize::Medium.size());
+    }
+
+    #[test]
     fn pressing_elsewhere_and_dragging_over_is_still_passing_by() {
         let mut test = Test::new(PLAIN, with(|s| s.summon = Summon::Click));
         test.at(PLAIN, 0., 500.);
@@ -892,7 +1028,7 @@ mod tests {
         test.at(PLAIN, 0., 800.).run(1.);
         assert_eq!(test.is_on(), REAL);
         test.notch.dismiss(false);
-        test.run(1.);
+        test.run(1.5);
         assert_eq!(test.is_on(), PLAIN);
         assert_eq!(test.size(), DRAWN);
     }
