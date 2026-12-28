@@ -38,7 +38,8 @@ pub struct Summary {
     pub modified: SystemTime,
 }
 
-/// AI 助手存完笔记，在笔记目录里用这个文件说要打开哪几篇，一行一个文件名。看过就删。
+/// AI 助手存完东西，在笔记目录里用这个文件告诉我们，一行一个，看过就删：
+/// 笔记的文件名是要打开它，别处文件的完整路径是要放上暂存架。
 /// 放在笔记目录里，它不用再要一次别处的写权限。写法也在 `skills/xhot-notes/SKILL.md` 里。
 const WANTED: &str = ".xhot-open";
 
@@ -53,6 +54,8 @@ pub enum Change {
     Vanished(NoteId),
     /// 别的程序想让人看到这一篇。
     Wanted(NoteId),
+    /// 别的程序想把这个文件放上暂存架。
+    Shelve(PathBuf),
 }
 
 /// 把文件丢进废纸篓的办法。测试换成别的，不碰用户真正的废纸篓。
@@ -595,12 +598,18 @@ impl Library {
             self.notes.retain(|note| note.id != id);
             self.changes.push(Change::Vanished(id));
         }
-        for file in wanted.lines().map(str::trim) {
-            let note = self
-                .notes
-                .iter()
-                .find(|it| it.file.as_deref() == Some(file));
-            self.changes.extend(note.map(|it| Change::Wanted(it.id)));
+        for line in wanted.lines().map(str::trim) {
+            let path = Path::new(line);
+            // 笔记也可能写成完整路径。
+            let file = path.strip_prefix(&self.dir).unwrap_or(path).to_str();
+            let note = self.notes.iter().find(|it| it.file.as_deref() == file);
+            // 不要网络路径：在 Windows 上看一眼就会拿用户的账号去登录那台机器。
+            let local = path.is_absolute() && !line.starts_with(r"\\") && !line.starts_with("//");
+            if let Some(note) = note {
+                self.changes.push(Change::Wanted(note.id));
+            } else if local {
+                self.changes.push(Change::Shelve(path.to_owned()));
+            }
         }
         self.remember();
         std::mem::take(&mut self.changes)

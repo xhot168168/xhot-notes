@@ -109,8 +109,15 @@ fn name_of(file: &Path) -> String {
 }
 
 impl Shell {
-    /// 把文件放上来。
+    /// 用户把文件拖上来，回到看得见它们的那一页。
     pub fn shelve(&mut self, files: &[PathBuf], window: &mut Window, cx: &mut Context<Self>) {
+        self.hold(files, cx);
+        if self.page() != Page::Notes {
+            self.go(Page::Notes, window, cx);
+        }
+    }
+
+    pub(super) fn hold(&mut self, files: &[PathBuf], cx: &mut Context<Self>) {
         let added = self.shelf.shelf.add(files);
         if added.refused > 0 {
             let text = (self.texts().shelf_full)(shelf::LIMIT, added.refused);
@@ -118,9 +125,6 @@ impl Shell {
         }
         self.save_shelf(cx);
         self.check_shelf(cx);
-        if self.page() != Page::Notes {
-            self.go(Page::Notes, window, cx);
-        }
     }
 
     pub(super) fn unshelve(&mut self, file: &Path, cx: &mut Context<Self>) {

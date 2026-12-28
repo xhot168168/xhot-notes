@@ -33,8 +33,10 @@ EAR = 24
 FULL, REST = (600, 510), (170, 28)
 GROW = FULL[0] / PANEL[0] * 2
 # 一轮动画几秒，从第几秒开始放；第几秒展开、点进正文、开始打字、勾选、收起；每个字隔几秒。
-LOOP, BEGIN = 13.6, 0.5
-OPENS, CLICKS, TYPES, TICKS, CLOSES, KEY = 4.84, 6.3, 6.6, 9.5, 11.2, 0.11
+LOOP, BEGIN = 17, 0.5
+OPENS, CLICKS, TYPES, TICKS, CLOSES, KEY = 4.84, 6.3, 6.6, 9.5, 13.2, 0.11
+# 第几秒按住标签往外拖、在聊天窗口松手、朋友回复。
+DRAGS, DROPS, REPLIES = 10.9, 12.2, 14.4
 # 展开之前先跟 AI 助手说话：第几秒开始打字、打完、发出去、收到回复。
 ASKS, ASKED, SENDS, SAVED = 0.3, 2.2, 2.5, 3.1
 # 漏斗两侧的曲线分几段；面板切成几条。
@@ -54,9 +56,10 @@ WORDS = {
         "tagline": "住在屏幕刘海里的笔记",
         "subtitle": "想到就记，即用即走",
         "title": "XHot Notes：住在屏幕刘海里的笔记",
-        "desc": "动画：在电脑上对 AI 助手说「帮我记一下：周五出差」，它回复已记到 XHot Notes。鼠标移到屏幕顶部的刘海上，一块深色的笔记面板从刘海里流出来，刚记的那篇就在第一个标签。在笔记里打一行算式，结果自动出现；再勾掉一条任务。点一下面板外面，面板又被吸回刘海。",
+        "desc": "动画：在电脑上对 AI 助手说「帮我记一下：周五出差」，它回复已记到 XHot Notes。鼠标移到屏幕顶部的刘海上，一块深色的笔记面板从刘海里流出来，刚记的那篇就在第一个标签。在笔记里打一行算式，结果自动出现；再勾掉一条任务。把标签拖到和朋友的聊天窗口，这篇笔记就作为文件发了出去。点一下面板外面，面板又被吸回刘海。",
         "menu": ("文件", "编辑", "窗口"),
-        "chat": ("AI 助手", "帮我记一下", "：周五出差，要订机票、订酒店、带合同", "已记到 XHot Notes：周五出差"),
+        "chat": ("AI 助手", "帮我记一下", "：周五出差，订机票、订酒店、带合同", "已记到 XHot Notes：周五出差"),
+        "friend": ("小林", "周五怎么安排？", "周五出差.md", "收到，我来订机票"),
         "features": [
             ("暂存文件", "先放在刘海里，要用再拖走"),
             ("搜索笔记", "标题和正文一起搜"),
@@ -69,9 +72,10 @@ WORDS = {
         "tagline": "Notes that live in your screen’s notch",
         "subtitle": "Jot it down, get back to it",
         "title": "XHot Notes: notes that live in your screen’s notch",
-        "desc": "Animation: on a laptop, an AI assistant is told “Note this down: Friday trip” and replies that it is saved to XHot Notes. The pointer moves to the notch at the top of the screen and a dark notes panel pours out, with the new note in the first tab. A sum is typed into the note and its result appears, then a task is ticked off. A click outside the panel draws it back in.",
+        "desc": "Animation: on a laptop, an AI assistant is told “Note this down: Friday trip” and replies that it is saved to XHot Notes. The pointer moves to the notch at the top of the screen and a dark notes panel pours out, with the new note in the first tab. A sum is typed into the note and its result appears, then a task is ticked off. The tab is dragged into a chat with a friend, which sends the note as a file. A click outside the panel draws it back in.",
         "menu": ("File", "Edit", "Window"),
         "chat": ("AI assistant", "Note this down", ": Friday trip, flight, hotel, contract", "Saved to XHot Notes: Friday trip"),
+        "friend": ("Alex", "What’s the plan for Friday?", "Friday trip.md", "Got it, I’ll book the flight"),
         "features": [
             ("File shelf", "Drop files here, drag out later"),
             ("Search", "Look through titles and text"),
@@ -208,10 +212,48 @@ def animate(attribute: str, times: list, values: list, tag: str = "animate", mor
     )
 
 
+def wide(text: str, size: int) -> float:
+    """大概多宽。各系统的字体不一样，只用来定气泡的大小。"""
+    return sum(1 if ord(letter) > 255 else 0.44 for letter in text) * size
+
+
+def later(moment: float) -> str:
+    return switch("opacity", [(0, 0), (moment, 1)])
+
+
+def window(x: int, y: int, width: int, height: int, name: str, body: str) -> str:
+    dots = "".join(f'<circle cx="{x + 22 + at * 18}" cy="{y + 22}" r="5.5"/>' for at in range(3))
+    return (
+        f'<rect x="{x}" y="{y}" width="{width}" height="{height}" rx="14" fill="#14272D" fill-opacity=".82"/>'
+        f'<g fill="#fff" fill-opacity=".3">{dots}</g>'
+        f'<text x="{x + width / 2}" y="{y + 28}" font-size="16" text-anchor="middle" fill="{SOFT}">{name}</text>{body}'
+    )
+
+
+def bubble(text: str, size: int, y: int, fill: str, left: int = 0, right: int = 0) -> str:
+    """一句话。给了 `right` 就靠右。"""
+    long = wide(text.replace("<b>", "").replace("</b>", ""), size) + 36
+    x = right - long if right else left
+    text = text.replace("<b>", '<tspan font-weight="700">').replace("</b>", "</tspan>")
+    return (
+        f'<rect x="{x:.0f}" y="{y}" width="{long:.0f}" height="46" rx="16" fill="{fill}"/>'
+        f'<text x="{x + long / 2:.0f}" y="{y + 23 + size * 0.35:.1f}" font-size="{size}" text-anchor="middle" fill="{WHITE}">{text}</text>'
+    )
+
+
+def card(name: str, x: float, y: float) -> str:
+    """拖出去的笔记，和程序里 src/ui/tabs/card.rs 画的一样。"""
+    return (
+        f'<rect x="{x}" y="{y}" width="{wide(name, 17) + 76:.0f}" height="50" rx="12" fill="#2A3334" stroke="#fff" stroke-opacity=".16"/>'
+        f'<rect x="{x + 14}" y="{y + 14}" width="32" height="22" rx="5" fill="{TINT}"/>'
+        f'<text x="{x + 30}" y="{y + 29.5}" font-size="13" font-weight="700" text-anchor="middle" fill="#10191B">MD</text>'
+        f'<text x="{x + 57}" y="{y + 31}" font-size="17" font-weight="500" fill="{WHITE}">{name}</text>'
+    )
+
+
 def chat(lang: str) -> str:
     """AI 助手的窗口：打一句话，发出去，收到回复。"""
     name, key, rest, answer = WORDS[lang]["chat"]
-    size, right = 21, 844
     # 英文按词出，中文按字出。
     split = lambda text: re.findall(r"\S+\s*|\s+", text) if lang else list(text)
     parts = [(part, TINT) for part in split(key)] + [(part, WHITE) for part in split(rest)]
@@ -219,26 +261,30 @@ def chat(lang: str) -> str:
     for at, (part, color) in enumerate(parts):
         shown = ASKS + (ASKED - ASKS) * at / (len(parts) - 1)
         typed += f'<tspan fill="{color}" fill-opacity="0">{part}{switch("fill-opacity", [(0, 0), (shown, 1), (SENDS, 0)])}</tspan>'
-    long = sum(1 if ord(letter) > 255 else 0.46 for letter in key + rest) * size + 40
+    return window(30, 64, 556, 450, name, (
+        f'<rect x="50" y="448" width="516" height="48" rx="24" fill="#fff" fill-opacity=".08" stroke="#fff" stroke-opacity=".16"/>'
+        f'<circle cx="542" cy="472" r="16" fill="{TINT}"/><path d="M542 480v-15m-6 6 6-6 6 6" fill="none" stroke="#10191B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'
+        f'<text x="70" y="479" font-size="20" xml:space="preserve">{typed}</text>'
+        f'<g>{later(SENDS)}{bubble(f"<b>{key}</b>{rest}", 20, 116, "#2F6E74", right=566)}</g>'
+        f'<g>{later(SAVED)}<circle cx="64" cy="206" r="13" fill="{TINT}"/><path d="m58 206 4.4 4.4 7.6-8.4" fill="none" stroke="#10191B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'
+        f'<text x="88" y="213" font-size="20" fill="{WHITE}">{answer}</text></g>'
+    ))
 
-    def later(moment: float) -> str:
-        return switch("opacity", [(0, 0), (moment, 1)])
 
-    return (
-        f'<text x="550" y="106" font-size="16" text-anchor="middle" fill="{SOFT}">{name}</text>'
-        f'<rect x="256" y="440" width="588" height="48" rx="24" fill="#fff" fill-opacity=".08" stroke="#fff" stroke-opacity=".16"/>'
-        f'<circle cx="820" cy="464" r="16" fill="{TINT}"/><path d="M820 472v-15m-6 6 6-6 6 6" fill="none" stroke="#10191B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'
-        f'<text x="278" y="471.5" font-size="{size}" xml:space="preserve">{typed}</text>'
-        f'<g>{later(SENDS)}<rect x="{right - long:.0f}" y="136" width="{long:.0f}" height="50" rx="18" fill="#2F6E74"/>'
-        f'<text x="{right - long / 2:.0f}" y="168.5" font-size="{size}" text-anchor="middle" fill="{WHITE}"><tspan font-weight="700">{key}</tspan>{rest}</text></g>'
-        f'<g>{later(SAVED)}<circle cx="270" cy="228" r="13" fill="{TINT}"/><path d="m264 228 4.4 4.4 7.6-8.4" fill="none" stroke="#10191B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'
-        f'<text x="296" y="235.5" font-size="{size}" fill="{WHITE}">{answer}</text></g>'
-    )
+def friend(lang: str) -> str:
+    """和朋友的聊天窗口：标签拖进来就作为文件发出去，朋友回一句。"""
+    name, asks, file, answer = WORDS[lang]["friend"]
+    return window(606, 96, 306, 446, name, (
+        bubble(asks, 18, 144, "#33474C", left=620)
+        + f'<rect x="620" y="476" width="278" height="48" rx="24" fill="#fff" fill-opacity=".08" stroke="#fff" stroke-opacity=".16"/>'
+        + f'<g>{later(DROPS + 0.1)}{card(file, round(898 - wide(file, 17) - 76), 206)}</g>'
+        + f'<g>{later(REPLIES)}{bubble(answer, 18, 272, "#33474C", left=620)}</g>'
+    ))
 
 
 def hero(lang: str) -> str:
     """一台电脑：先让 AI 助手记一条；鼠标移上去，面板从刘海里流出来，刚记的就在第一个标签；
-    打一行字，勾一条任务；点外面又被吸回去，和程序里一样。
+    打一行字，勾一条任务，把标签拖给朋友；点外面又被吸回去，和程序里一样。
 
     不放动画的地方看到的是展开后的样子，所以每个元素写的都是那时的值。
     """
@@ -297,30 +343,24 @@ def hero(lang: str) -> str:
         rows = [box for box in (LINE, TASK) if box[1] * scale < low + 1 and box[3] * scale > at * tall]
         changed = f'<g opacity="0">{switch("opacity", [(0, 0), (TICKS, 1), (gone, 0)])}<use xlink:href="#changes"/></g>' if rows else ""
         strips += f'<g clip-path="url(#s{at})"><use xlink:href="#panel"/>{changed}{zoom}</g>'
-    # 鼠标：移到刘海上，点进正文，去勾任务，再点一下外面。
-    stay = [(0, "700 350"), (OPENS - 0.84, "700 350"), (OPENS - 0.04, "490 12"), (OPENS + 0.76, "490 12"), (CLICKS - 0.1, "560 326")]
-    stay += [(TICKS - 0.8, "560 326"), (TICKS - 0.1, "209 208"), (TICKS + 0.7, "209 208"), (CLOSES - 0.1, "850 520")]
-    stay += [(LOOP - 1, "850 520"), (LOOP, "700 350")]
+    # 鼠标：移到刘海上，点进正文，去勾任务，把标签拖进聊天窗口，再点一下外面。
+    stay = [(0, "500 380"), (OPENS - 0.84, "500 380"), (OPENS - 0.04, "490 12"), (OPENS + 0.76, "490 12"), (CLICKS - 0.1, "560 326")]
+    stay += [(TICKS - 0.8, "560 326"), (TICKS - 0.1, "209 208"), (TICKS + 0.5, "209 208"), (DRAGS - 0.1, "237 67"), (DRAGS + 0.1, "237 67")]
+    stay += [(DROPS - 0.1, "842 400"), (LOOP - 1, "842 400"), (LOOP, "500 380")]
     presses = [(0, 1)]
-    for at in (CLICKS, TICKS, CLOSES):
-        presses += [(at - 0.1, 1), (at, 0.8), (at + 0.12, 1)]
+    for down, up in ((CLICKS, CLICKS), (TICKS, TICKS), (DRAGS, DROPS), (CLOSES, CLOSES)):
+        presses += [(down - 0.1, 1), (down, 0.8), (up + 0.01, 0.8), (up + 0.13, 1)]
     presses.append((LOOP, 1))
     ease = f' calcMode="spline" keySplines="{";".join(["0.4 0 0.2 1"] * (len(stay) - 1))}"'
     mouse = (
-        '<g transform="translate(850 520)"><path d="M0 0v25l6.4-5.6 4.4 10 4.6-2-4.4-9.8 8.6-.8z" fill="#111" stroke="#fff" stroke-width="1.8" stroke-linejoin="round">'
+        f'<g transform="translate(842 400)"><g opacity="0">{switch("opacity", [(0, 0), (DRAGS + 0.1, 1), (DROPS, 0)])}{card(words["friend"][2], round(-wide(words["friend"][2], 17) / 2) - 38, -30)}</g>'
+        '<path d="M0 0v25l6.4-5.6 4.4 10 4.6-2-4.4-9.8 8.6-.8z" fill="#111" stroke="#fff" stroke-width="1.8" stroke-linejoin="round">'
         + animate("transform", [share(at) for at, _ in presses], [size for _, size in presses], "animateTransform", ' type="scale"')
         + "</path>"
         + animate("transform", [share(at) for at, _ in stay], [spot for _, spot in stay], "animateTransform", ' type="translate"' + ease)
         + "</g>"
     )
     menu = "".join(f'<text x="{58 + at * 58}" y="20">{word}</text>' for at, word in enumerate(words["menu"]))
-    # AI 助手的窗口：左边一列目录只画个大概，右边是对话。
-    lines = "".join(
-        f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{h / 2}"/>'
-        for x, y, w, h in [
-            (96, 134, 74, 10), (96, 166, 96, 10), (96, 198, 62, 10), (96, 230, 84, 10),
-        ]
-    )
     return f"""<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="{height}" viewBox="0 0 1200 {height}" role="img" aria-labelledby="title desc">
 <title id="title">{words["title"]}</title>
 <desc id="desc">{words["desc"]}</desc>
@@ -348,10 +388,7 @@ def hero(lang: str) -> str:
 <path d="M510 {top + sh + 8}h180a10 10 0 0 1-10 9h-160a10 10 0 0 1-10-9z" fill="#4C5759"/></g>
 <g transform="translate({left} {top})"><g clip-path="url(#screen)">
 <rect width="{sw}" height="{sh}" fill="url(#wall)"/>
-<g id="window"><rect x="72" y="76" width="796" height="430" rx="14" fill="#14272D" fill-opacity=".78"/>
-<path d="M232 76v430" stroke="#fff" stroke-opacity=".1"/>
-<g fill="#fff" fill-opacity=".3"><circle cx="98" cy="100" r="6"/><circle cx="118" cy="100" r="6"/><circle cx="138" cy="100" r="6"/></g>
-<g fill="#fff" fill-opacity=".17">{lines}</g>{chat(lang)}</g>
+<g id="windows">{chat(lang)}{friend(lang)}</g>
 <rect width="{sw}" height="28" fill="#0B1A1F" fill-opacity=".4"/>
 <g fill="#fff" font-size="13"><circle cx="30" cy="15" r="5"/>{menu}<text x="{sw - 22}" y="20" text-anchor="end">10:24</text></g>
 <g transform="translate({sw - 92} 4) scale(0.02)">{FLAME}</g>

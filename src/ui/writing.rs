@@ -287,6 +287,7 @@ impl Shell {
                     let show = !self.notch.is_engaged();
                     self.library.bring_first(*id, show);
                 }
+                Change::Shelve(file) => self.hold(std::slice::from_ref(file), cx),
             }
         }
         if !changes.is_empty() {
