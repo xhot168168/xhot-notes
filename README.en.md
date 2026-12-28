@@ -21,6 +21,7 @@ Tell Claude Code, Codex or another AI assistant to “note this down”. It save
 | --- | --- |
 | “Note this down: review at 3 pm tomorrow” | Creates a note |
 | “Save what we just decided to my notes” | Saves the decision from your conversation |
+| “Save the plan and this image to my notes” | Saves the plan as a note and puts the image on the shelf in the notch |
 | “Add bread to my shopping list note” | Adds it to that note |
 | “What’s the budget in my notes?” | Finds the note and tells you |
 
@@ -30,15 +31,15 @@ To set it up, open settings in XHot Notes, click “Copy prompt” next to “AI
   <img src="./assets/readme/features-en.svg" width="100%" alt="Screenshots of three features: drop files on the notch and drag them out later; search titles and text together; choose from 8 theme colors in light and dark.">
 </p>
 
-## Download
+<h2 id="download">Download v0.1.5</h2>
 
 <p align="center">
-  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.4/xhot-notes-0.1.4-macos-apple-silicon.dmg"><img src="./assets/readme/download-macos-apple-silicon-en.svg" width="32%" alt="Download for macOS, Apple silicon"></a>
-  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.4/xhot-notes-0.1.4-macos-intel.dmg"><img src="./assets/readme/download-macos-intel-en.svg" width="32%" alt="Download for macOS, Intel"></a>
-  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.4/xhot-notes-0.1.4-windows-x64-setup.exe"><img src="./assets/readme/download-windows-en.svg" width="32%" alt="Download for Windows, 64-bit"></a>
+  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.5/xhot-notes-0.1.5-macos-apple-silicon.dmg"><img src="./assets/readme/download-macos-apple-silicon-en.svg" width="32%" alt="Download for macOS, Apple silicon"></a>
+  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.5/xhot-notes-0.1.5-macos-intel.dmg"><img src="./assets/readme/download-macos-intel-en.svg" width="32%" alt="Download for macOS, Intel"></a>
+  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.5/xhot-notes-0.1.5-windows-x64-setup.exe"><img src="./assets/readme/download-windows-en.svg" width="32%" alt="Download for Windows, 64-bit"></a>
 </p>
 
-Version 0.1.4, for macOS 12 or Windows 10 and later. To check which chip your Mac has, open the Apple menu and choose “About This Mac”.
+Requires macOS 12 or Windows 10 and later. To check which chip your Mac has, open the Apple menu and choose “About This Mac”.
 
 If it won’t open the first time, click “Open Anyway” in “System Settings → Privacy & Security” on macOS, or “More info → Run anyway” on Windows.
 

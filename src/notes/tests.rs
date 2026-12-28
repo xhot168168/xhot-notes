@@ -761,6 +761,26 @@ fn wanted_notes_are_reported_once() {
 }
 
 #[test]
+fn full_paths_go_to_the_shelf_unless_they_are_notes_or_on_the_network() {
+    let desk = Desk::new("shelve");
+    let mut library = desk.open();
+    let note = write(&mut library, "甲");
+    let picture = desk.root.join("图 1.png");
+    let lines = [
+        picture.to_str().unwrap(),
+        desk.path("甲.md").to_str().unwrap(),
+        r"\\server\share\图.png",
+        "//server/share/图.png",
+        "图.png",
+        "",
+    ]
+    .join("\n");
+    desk.put(".xhot-open", lines);
+    let expected = [Change::Shelve(picture), Change::Wanted(note)];
+    assert_eq!(library.poll(), expected);
+}
+
+#[test]
 fn saving_never_swaps_text_behind_the_editor() {
     let desk = Desk::new("no-swap");
     let mut library = desk.open();

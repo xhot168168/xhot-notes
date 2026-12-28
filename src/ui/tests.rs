@@ -319,6 +319,22 @@ fn notes_from_assistants_open_first_without_interrupting(cx: &mut TestAppContext
 }
 
 #[gpui::test]
+fn files_from_assistants_wait_on_the_shelf_without_turning_the_page(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("handed", cx);
+    bench.open(cx);
+    bench.shell.update_in(cx, |shell, window, cx| {
+        shell.go(Page::Settings, window, cx);
+    });
+    let picture = bench.root.join("图.png");
+    fs::write(&picture, "图").unwrap();
+    fs::write(bench.note(".xhot-open"), picture.to_str().unwrap()).unwrap();
+    bench.check(cx);
+    assert_eq!(bench.page(cx), Page::Settings);
+    let held = Shelf::load(&bench.root);
+    assert_eq!(held.files(), [picture]);
+}
+
+#[gpui::test]
 fn typing_after_a_note_vanished_never_lands_in_another(cx: &mut TestAppContext) {
     let (bench, cx) = Bench::new("vanish", cx);
     bench.write("# 甲\n甲的内容", cx);

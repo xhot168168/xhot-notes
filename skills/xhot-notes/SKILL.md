@@ -1,6 +1,6 @@
 ---
 name: xhot-notes
-description: Save and manage the user's notes in XHot Notes, the note app in their screen's notch. Use this whenever the user asks you to note, jot down or save something as a note, even if they do not name an app, with words such as 帮我记一下, 记一下, 记下来, 记个笔记, 记到笔记, 存到笔记, 记到刘海笔记, 记到刘海, note this down, jot this down or save this to my notes. Also use it to find, read, add to or edit their notes, and when they mention XHot Notes or 刘海笔记. Not for editing a file the user names, or for remembering how the user wants you to work.
+description: Save and manage the user's notes in XHot Notes, the note app in their screen's notch. Use this whenever the user asks you to note, jot down or save something as a note, including a plan, document, image or other file you made, even if they do not name an app, with words such as 帮我记一下, 记一下, 记下来, 记个笔记, 记到笔记, 存到笔记, 保存到笔记, 记到刘海笔记, 记到刘海, note this down, jot this down or save this to my notes. Also use it to find, read, add to or edit their notes, and when they mention XHot Notes or 刘海笔记. Not for editing a file the user names, or for remembering how the user wants you to work.
 ---
 
 # XHot Notes
@@ -9,7 +9,7 @@ Every note is a plain Markdown file in one folder. Work on the files directly. T
 
 ## Save right away
 
-"帮我记一下", "记到笔记", "记到刘海笔记", "note this down" and similar requests all mean: save it to XHot Notes now. Do not ask which app or folder to use. If the user does not say what to save, save the part of the conversation they are referring to, and keep it short. Ask only if you cannot tell what that is.
+"帮我记一下", "记到笔记", "记到刘海笔记", "note this down" and similar requests all mean: save it to XHot Notes now. Do not ask which app or folder to use. If the user does not say what to save, save the part of the conversation they are referring to, and keep it short. A plan or document they ask you to save goes in whole, not as a summary. Ask only if you cannot tell what that is.
 
 ## Find the notes folder
 
@@ -45,12 +45,20 @@ Do this every time. The user can move the folder.
 - Replace a whole note only when the user asks for that. If it is unclear, ask first.
 - If the user and you change a note at the same moment, the app keeps both versions as two notes. If a numbered copy appears right after your change, tell the user and do not merge or remove it yourself.
 
+## Save a file
+
+- Markdown files become notes: copy the file into the notes folder with its text unchanged, and name the copy after its title, not after the original file: `plan.md` with the heading `# Cache plan` becomes `Cache plan.md`. Leave the original where it is. Links in it to local images or files stop working in the copy, so tell the user if there are any.
+- Everything else, such as images, PDFs and spreadsheets, goes on the app's shelf, where the user can drag it out. Do not copy it into the notes folder. Put its full path in `.xhot-open` as shown below.
+- The shelf only remembers where a file is. Do not move or delete the file afterwards. If it is somewhere that gets cleaned up, such as `/tmp`, `$TMPDIR`, `%TEMP%` or your own sandbox, copy it to the user's Downloads folder first and use that path. If the name is taken there, add a number.
+- For an image that exists only in the conversation, save it to a file first. If you cannot, say so.
+- When the user asks for both, such as a plan and its image, do both.
+
 ## Show it in the app
 
-After you create or change a note, add its file name as a line to `.xhot-open` in the notes folder. The app opens that note as the first tab and deletes the file. Do this last, in the same command as the write if you can:
+After you create or change a note, or to put a file on the shelf, add a line to `.xhot-open` in the notes folder: the file name for a note, the full path for any other file. The app opens the note as the first tab, puts the file on the shelf and deletes `.xhot-open`. Do this last, in the same command as the write if you can:
 
-- macOS: `printf '%s\n' 'Title.md' >> "$folder/.xhot-open"`
-- Windows: `Add-Content -Encoding utf8 -LiteralPath "$folder\.xhot-open" -Value 'Title.md'`
+- macOS: `printf '%s\n' 'Title.md' '/full/path/image.png' >> "$folder/.xhot-open"`
+- Windows: `Add-Content -Encoding utf8 -LiteralPath "$folder\.xhot-open" -Value 'Title.md', 'C:\full\path\image.png'`
 
 Skip this when you only read, search or delete.
 
@@ -62,4 +70,4 @@ Skip this when you only read, search or delete.
 
 ## When you finish
 
-Say in one sentence which note you saved or changed, and that it is the first tab in XHot Notes. You do not need to check whether the app is running: if it is not, it opens the note the next time it starts.
+Say in one sentence which note you saved or changed, and that it is the first tab in XHot Notes. For other files, say they are on the shelf in the notch and must stay where they are on disk. You do not need to check whether the app is running: if it is not, it does this the next time it starts.

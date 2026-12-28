@@ -2,6 +2,10 @@
 
 [简体中文](./CHANGELOG.md) | English
 
+## 0.1.5 · 2026-12-28
+
+- AI assistants can save files too. Ask one to save a plan or an image to your notes: Markdown files become notes and open, and images, PDFs and other files go on the shelf in the notch. If you already installed the skill, copy the prompt from settings and send it again.
+
 ## 0.1.4 · 2026-12-28
 
 - AI assistants can take notes for you. Copy the prompt from settings and send it to Claude Code, Codex or another assistant. After that, say “note this down” and it is saved to XHot Notes. They can also find and edit existing notes.
