@@ -29,7 +29,11 @@ pub const ITALIC: &str = icon!(r#"<path d="M10.5 5h6.5M7 19h6.5M14 5l-4 14"/>"#)
 pub const STRIKETHROUGH: &str = icon!(
     r#"<path d="M4.5 12h15M16.6 7.6C16 5.8 14.3 4.8 12 4.8c-2.7 0-4.6 1.3-4.6 3.4 0 1.5.9 2.5 2.4 3.1M7.2 16.2c.6 1.9 2.4 3 4.9 3 2.8 0 4.8-1.3 4.8-3.6 0-.5-.1-1-.3-1.4"/>"#
 );
-pub const CODE: &str = icon!(r#"<path d="m8.5 7.5-5 4.5 5 4.5M15.5 7.5l5 4.5-5 4.5"/>"#);
+pub const CODE: &str =
+    icon!(r#"<path d="m7.5 7.5-5 4.5 5 4.5M16.5 7.5l5 4.5-5 4.5M13.7 5l-3.4 14"/>"#);
+pub const LINK: &str = icon!(
+    r#"<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>"#
+);
 pub const QUOTE: &str = icon!(
     r#"<path d="M10 7.2C7 7.6 5 9.6 5 13v3.2h4.8v-4.6H5M19 7.2c-3 .4-5 2.4-5 5.8v3.2h4.8v-4.6H14"/>"#
 );
