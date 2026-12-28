@@ -21,12 +21,12 @@ XHot Notes 是一个放在屏幕刘海里的笔记应用，支持 macOS 和 Wind
 
 ## 下载
 
-当前版本是 0.1.2，点击按钮就会开始下载。
+当前版本是 0.1.3，点击按钮就会开始下载。
 
 <p align="center">
-  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.2/xhot-notes-0.1.2-macos-apple-silicon.dmg"><img src="./assets/readme/download-macos-apple-silicon.svg" width="32%" alt="下载 macOS 版，Apple 芯片"></a>
-  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.2/xhot-notes-0.1.2-macos-intel.dmg"><img src="./assets/readme/download-macos-intel.svg" width="32%" alt="下载 macOS 版，Intel"></a>
-  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.2/xhot-notes-0.1.2-windows-x64-setup.exe"><img src="./assets/readme/download-windows.svg" width="32%" alt="下载 Windows 版，64 位"></a>
+  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.3/xhot-notes-0.1.3-macos-apple-silicon.dmg"><img src="./assets/readme/download-macos-apple-silicon.svg" width="32%" alt="下载 macOS 版，Apple 芯片"></a>
+  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.3/xhot-notes-0.1.3-macos-intel.dmg"><img src="./assets/readme/download-macos-intel.svg" width="32%" alt="下载 macOS 版，Intel"></a>
+  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.3/xhot-notes-0.1.3-windows-x64-setup.exe"><img src="./assets/readme/download-windows.svg" width="32%" alt="下载 Windows 版，64 位"></a>
 </p>
 
 系统需要 macOS 12 或 Windows 10 以上。如果不确定 Mac 用的是哪种芯片，可以点屏幕左上角的苹果菜单，在「关于本机」里查看。
@@ -56,6 +56,10 @@ XHot Notes 打开后没有单独的窗口，程序坞和任务栏里也看不到
 XHot Notes 不联网，也不收集任何数据。
 
 ## 更新记录
+
+**0.1.3**（2026-12-28）
+
+修正 macOS 上切不到中文输入法、候选条被面板盖住的问题；展开和收起换了新动画；底栏可以插入链接。
 
 **0.1.2**（2026-12-28）
 

@@ -21,12 +21,12 @@ It works on screens without a notch too: XHot Notes draws one at the top center.
 
 ## Download
 
-The current version is 0.1.2. Click a button to download:
+The current version is 0.1.3. Click a button to download:
 
 <p align="center">
-  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.2/xhot-notes-0.1.2-macos-apple-silicon.dmg"><img src="./assets/readme/download-macos-apple-silicon-en.svg" width="32%" alt="Download for macOS, Apple silicon"></a>
-  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.2/xhot-notes-0.1.2-macos-intel.dmg"><img src="./assets/readme/download-macos-intel-en.svg" width="32%" alt="Download for macOS, Intel"></a>
-  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.2/xhot-notes-0.1.2-windows-x64-setup.exe"><img src="./assets/readme/download-windows-en.svg" width="32%" alt="Download for Windows, 64-bit"></a>
+  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.3/xhot-notes-0.1.3-macos-apple-silicon.dmg"><img src="./assets/readme/download-macos-apple-silicon-en.svg" width="32%" alt="Download for macOS, Apple silicon"></a>
+  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.3/xhot-notes-0.1.3-macos-intel.dmg"><img src="./assets/readme/download-macos-intel-en.svg" width="32%" alt="Download for macOS, Intel"></a>
+  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.3/xhot-notes-0.1.3-windows-x64-setup.exe"><img src="./assets/readme/download-windows-en.svg" width="32%" alt="Download for Windows, 64-bit"></a>
 </p>
 
 Requires macOS 12 or Windows 10, or later. Not sure which chip your Mac has? Open the Apple menu in the top-left corner and choose “About This Mac”.
@@ -56,6 +56,10 @@ If you edit these files in another app, XHot Notes picks up the changes. If the 
 XHot Notes never goes online and collects no data.
 
 ## Changelog
+
+**0.1.3** (2026-12-28)
+
+Fixed switching to a Chinese input method and the candidate bar being covered on macOS. New opening and closing animation, and a link button in the bottom bar.
 
 **0.1.2** (2026-12-28)
 
