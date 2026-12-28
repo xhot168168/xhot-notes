@@ -281,6 +281,12 @@ impl Shell {
                         self.say((self.texts().vanished)(title), false, cx);
                     }
                 }
+                Change::Wanted(id) => {
+                    self.save_before_switching(cx);
+                    // 正在面板里写字就只排到最前，不切走，免得接下来的字打进别的笔记。
+                    let show = !self.notch.is_engaged();
+                    self.library.bring_first(*id, show);
+                }
             }
         }
         if !changes.is_empty() {

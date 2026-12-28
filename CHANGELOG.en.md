@@ -2,9 +2,10 @@
 
 [简体中文](./CHANGELOG.md) | English
 
-## Unreleased
+## 0.1.4 · 2026-12-28
 
-- Settings can copy a prompt for AI assistants such as Claude Code and Codex, so they can find, create and edit your notes.
+- AI assistants can take notes for you. Copy the prompt from settings and send it to Claude Code, Codex or another assistant. After that, say “note this down” and it is saved to XHot Notes. They can also find and edit existing notes.
+- Notes saved by an assistant open as the first tab. If you are typing in the panel, the tab moves to the front without switching to it.
 - Fixed “Saved” appearing to the left of XHot when files are on the shelf. It now rises above XHot unless a message is there.
 
 ## 0.1.3 · 2026-12-28

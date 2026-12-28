@@ -733,6 +733,34 @@ fn new_files_join_the_list() {
 }
 
 #[test]
+fn wanted_notes_are_reported_once() {
+    let desk = Desk::new("wanted");
+    let mut library = desk.open();
+    let first = write(&mut library, "甲");
+    desk.put("新的.md", "# 新的");
+    // Windows 的 PowerShell 会带 BOM 和 CRLF；认不出的名字和路径不理。
+    desk.put(
+        ".xhot-open",
+        "\u{feff}新的.md\r\n没有.md\r\n../新的.md\r\n甲.md\r\n",
+    );
+    let changes = library.poll();
+    let [Change::Wanted(new), Change::Wanted(old)] = changes[..] else {
+        panic!("{changes:?}");
+    };
+    assert_eq!((library.title(new), old), ("新的".into(), first));
+    assert_eq!(desk.files(), ["新的.md", "甲.md"], "看过就删");
+    assert_eq!(library.poll(), []);
+
+    library.bring_first(new, false);
+    assert_eq!(library.tabs()[0], new);
+    assert_eq!(library.active(), first);
+    let count = library.tabs().len();
+    library.bring_first(first, true);
+    assert_eq!(library.tabs()[..2], [first, new]);
+    assert_eq!((library.active(), library.tabs().len()), (first, count));
+}
+
+#[test]
 fn saving_never_swaps_text_behind_the_editor() {
     let desk = Desk::new("no-swap");
     let mut library = desk.open();

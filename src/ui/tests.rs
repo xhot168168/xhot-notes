@@ -292,6 +292,33 @@ fn outside_edits_reach_the_editor(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn notes_from_assistants_open_first_without_interrupting(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("wanted", cx);
+    let leave = |name: &str| {
+        fs::write(bench.note(&format!("{name}.md")), format!("# {name}")).unwrap();
+        fs::write(bench.note(".xhot-open"), format!("{name}.md\n")).unwrap();
+    };
+    let titles = |cx: &mut VisualTestContext| {
+        bench.shell.read_with(cx, |shell, _| {
+            let tabs = shell.library.tabs().iter();
+            tabs.map(|id| shell.title(*id)).collect::<Vec<_>>()
+        })
+    };
+    bench.write("# 甲", cx);
+    leave("乙");
+    bench.check(cx);
+    assert_eq!(titles(cx), ["乙", "甲"]);
+    assert_eq!(bench.shown(cx), "# 乙");
+    assert_eq!(read(bench.note("甲.md")), "# 甲", "切走前先存好");
+
+    bench.open(cx);
+    leave("丙");
+    bench.check(cx);
+    assert_eq!(titles(cx), ["丙", "乙", "甲"]);
+    assert_eq!(bench.shown(cx), "# 乙", "正在用面板，不切走");
+}
+
+#[gpui::test]
 fn typing_after_a_note_vanished_never_lands_in_another(cx: &mut TestAppContext) {
     let (bench, cx) = Bench::new("vanish", cx);
     bench.write("# 甲\n甲的内容", cx);
