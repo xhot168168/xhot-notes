@@ -18,8 +18,8 @@ use std::ops::Range;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    Bounds, Context, EventEmitter, FocusHandle, Focusable, Pixels, Point, Subscription, Window,
-    div, point, prelude::*, px,
+    Bounds, Context, EventEmitter, FocusHandle, Focusable, Pixels, Point, Subscription, Task,
+    Window, div, point, prelude::*, px,
 };
 use xhot_ui::{Lang, Theme};
 
@@ -37,6 +37,11 @@ const PADDING_TOP: f32 = 16.;
 const PADDING_BOTTOM: f32 = 20.;
 /// 勾选待办时删除线划过去要多久。
 const STRIKE: Duration = Duration::from_millis(260);
+/// 光标亮灭各多久。
+const BLINK: Duration = Duration::from_millis(530);
+/// 停手后亮灭多少次，约 10 秒，之后常亮：一直重画的话，显卡驱动会一直占着约 190 MB 内存。
+/// 要是偶数，停在亮着的时候。
+const BLINKS: usize = 18;
 
 /// 格式栏、快捷键和 `/` 菜单共用的命令。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,7 +110,9 @@ pub struct Editor {
     /// 刚勾上的待办：那一行的开头和时刻。
     struck: Option<(usize, Instant)>,
     menu: Option<Menu>,
-    /// 光标从什么时候开始静止。
+    /// 光标正闪到灭的那一下。
+    dark: bool,
+    _blinking: Option<Task<()>>,
     _subscriptions: [Subscription; 3],
 }
 
@@ -121,11 +128,15 @@ impl Editor {
     pub fn new(text: &str, theme: Theme, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         let subscriptions = [
-            cx.on_focus(&focus, window, |_, _, cx| cx.notify()),
+            cx.on_focus(&focus, window, |this, window, cx| {
+                this.blink(window, cx);
+                cx.notify();
+            }),
             cx.on_blur(&focus, window, |this, window, cx| {
                 this.menu = None;
                 this.drag = None;
                 this.finish_composition(window, cx);
+                this.blink(window, cx);
                 cx.notify();
             }),
             cx.observe_window_activation(window, |this, window, cx| {
@@ -133,6 +144,7 @@ impl Editor {
                 if !window.is_window_active() {
                     this.menu = None;
                 }
+                this.blink(window, cx);
                 cx.notify();
             }),
         ];
@@ -153,6 +165,8 @@ impl Editor {
             pressed_task: None,
             struck: None,
             menu: None,
+            dark: false,
+            _blinking: None,
             _subscriptions: subscriptions,
         }
     }
@@ -254,6 +268,7 @@ impl Editor {
         self.follow = true;
         self.reveal_at = self.buffer.selection.head;
         self.struck = None;
+        self.blink(window, cx);
         self.update_menu();
         cx.notify();
         window.notify_text_input_changed(&self.focus);
@@ -294,9 +309,27 @@ impl Editor {
         if self.drag.is_none() {
             self.reveal_at = selection.head;
         }
+        self.blink(window, cx);
         self.update_menu();
         cx.notify();
         window.notify_text_selection_changed(&self.focus);
+    }
+
+    /// 光标刚动过：先亮着，再从头闪。没在用键盘时不闪。
+    fn blink(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.dark = false;
+        let typing = self.focus.is_focused(window) && window.is_window_active();
+        self._blinking = typing.then(|| {
+            cx.spawn(async move |this, cx| {
+                for n in 1..=BLINKS {
+                    cx.background_executor().timer(BLINK).await;
+                    let _ = this.update(cx, |this, cx| {
+                        this.dark = n % 2 == 1;
+                        cx.notify();
+                    });
+                }
+            })
+        });
     }
 
     fn update_menu(&mut self) {

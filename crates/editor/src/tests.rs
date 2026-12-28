@@ -10,7 +10,7 @@ use gpui::{
 };
 use xhot_ui::{Accent, Appearance, Lang, Theme};
 
-use crate::{Command, Editor, EditorEvent};
+use crate::{BLINK, BLINKS, Command, Editor, EditorEvent};
 
 struct Fixture<'a> {
     editor: Entity<Editor>,
@@ -593,6 +593,11 @@ fn only_changed_lines_are_laid_out(cx: &mut TestAppContext) {
 fn nothing_is_redrawn_while_resting(cx: &mut TestAppContext) {
     let mut page = open("一", cx);
     page.type_text("二");
+    // 等光标闪完。
+    for _ in 0..BLINKS {
+        page.cx.executor().advance_clock(BLINK);
+        page.cx.run_until_parked();
+    }
     let drawn = Rc::new(std::cell::Cell::new(0));
     let count = drawn.clone();
     let editor = page.editor.clone();
@@ -604,4 +609,25 @@ fn nothing_is_redrawn_while_resting(cx: &mut TestAppContext) {
         page.cx.run_until_parked();
     }
     assert_eq!(drawn.get(), 0);
+}
+
+#[gpui::test]
+fn the_caret_blinks_for_a_while_then_stays_lit(cx: &mut TestAppContext) {
+    let mut page = open("", cx);
+    page.type_text("一");
+    let mut seen = Vec::new();
+    for _ in 0..BLINKS + 4 {
+        page.cx.executor().advance_clock(BLINK);
+        page.cx.run_until_parked();
+        seen.push(page.with(|editor, _, _| editor.dark));
+    }
+    assert_eq!(seen[..3], [true, false, true]);
+    assert!(seen[BLINKS - 1..].iter().all(|dark| !dark), "最后常亮");
+
+    page.type_text("二");
+    page.cx.executor().advance_clock(BLINK);
+    page.cx.run_until_parked();
+    assert!(page.with(|editor, _, _| editor.dark), "再打字又开始闪");
+    page.type_text("三");
+    assert!(!page.with(|editor, _, _| editor.dark), "打字时一直亮着");
 }
