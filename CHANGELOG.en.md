@@ -2,6 +2,14 @@
 
 [简体中文](./CHANGELOG.md) | English
 
+## 0.1.3 · Unreleased
+
+- Opening and closing now look like minimizing to the Dock on a Mac: the panel pours out of the notch and is drawn back in, and the notch gives a small bounce.
+- Fixed the panel shrinking for a moment before opening when you click the notch.
+- The caret blinks for about 10 seconds after you stop typing, then stays lit.
+- In Settings, the highlight slides to the option you pick, and switches have a slight bounce.
+- Added a link button to the bottom bar, and the inline code icon is now `</>`.
+
 ## 0.1.2 · 2026-12-28
 
 - macOS: fixed typing not reaching the note after you click into it, most noticeably with a Chinese input method.

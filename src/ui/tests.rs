@@ -1101,6 +1101,7 @@ fn the_small_footer_has_room_for_everything(cx: &mut TestAppContext) {
             "task",
             "bullets",
             "numbers",
+            "link",
             "xhot",
             "trouble",
             "all-notes",
@@ -1113,8 +1114,8 @@ fn the_small_footer_has_room_for_everything(cx: &mut TestAppContext) {
                 "{lang:?} 叠在一起了"
             );
         }
-        assert!(row[0].left() >= footer.left() && row[11].right() <= footer.right());
-        assert!(row[9].size.width > px(40.), "{lang:?} 原因看不清");
+        assert!(row[0].left() >= footer.left() && row[12].right() <= footer.right());
+        assert!(row[10].size.width > px(40.), "{lang:?} 原因看不清");
     }
 }
 

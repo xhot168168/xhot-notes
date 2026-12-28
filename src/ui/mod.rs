@@ -4,6 +4,7 @@ mod all_notes;
 #[cfg(windows)]
 mod drag_out;
 mod footer;
+mod genie;
 mod headline;
 mod keys;
 pub mod mascot;

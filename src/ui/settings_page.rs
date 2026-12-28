@@ -111,29 +111,37 @@ impl Shell {
         let texts = self.texts();
         let settings = self.settings();
 
+        let chosen = Lang::ALL.iter().position(|lang| *lang == self.lang());
         let langs = Lang::ALL.into_iter().enumerate();
-        let lang = segments(theme).children(langs.map(|(at, lang)| {
-            segment(("lang", at), lang.name(), lang == self.lang(), theme)
-                .debug_selector(|| format!("lang-{at}"))
-                .on_click(Self::set(cx, move |it| it.lang = Some(lang)))
-        }));
+        let lang =
+            segments("langs", chosen.unwrap_or(0), theme).children(langs.map(|(at, lang)| {
+                segment(("lang", at), lang.name(), lang == self.lang(), theme)
+                    .debug_selector(|| format!("lang-{at}"))
+                    .on_click(Self::set(cx, move |it| it.lang = Some(lang)))
+            }));
         let summon = [
             (Summon::Hover, texts.on_hover),
             (Summon::Click, texts.on_click),
             (Summon::Manual, texts.on_demand),
         ];
+        let chosen = summon.iter().position(|(it, _)| *it == settings.summon);
         let summon = summon.into_iter().enumerate();
-        let summon = segments(theme).children(summon.map(|(at, (summon, name))| {
-            segment(("summon", at), name, summon == settings.summon, theme)
-                .on_click(Self::set(cx, move |it| it.summon = summon))
-        }));
+        let summon = segments("summons", chosen.unwrap_or(0), theme).children(summon.map(
+            |(at, (summon, name))| {
+                segment(("summon", at), name, summon == settings.summon, theme)
+                    .on_click(Self::set(cx, move |it| it.summon = summon))
+            },
+        ));
         let sizes = [PanelSize::Small, PanelSize::Medium, PanelSize::Large];
+        let chosen = sizes.iter().position(|size| *size == settings.panel);
         let sizes = sizes.into_iter().zip(texts.sizes).enumerate();
-        let sizes = segments(theme).children(sizes.map(|(at, (size, name))| {
-            segment(("panel", at), name, size == settings.panel, theme)
-                .debug_selector(|| format!("panel-{at}"))
-                .on_click(Self::set(cx, move |it| it.panel = size))
-        }));
+        let sizes = segments("panels", chosen.unwrap_or(0), theme).children(sizes.map(
+            |(at, (size, name))| {
+                segment(("panel", at), name, size == settings.panel, theme)
+                    .debug_selector(|| format!("panel-{at}"))
+                    .on_click(Self::set(cx, move |it| it.panel = size))
+            },
+        ));
         let drawn = settings.drawn_notch;
         let drawn = switch("drawn-notch", drawn, true, theme)
             .on_click(Self::set(cx, move |it| it.drawn_notch = !drawn));
@@ -227,7 +235,8 @@ impl Shell {
             Appearance::Dark => Appearance::Light,
         };
         let follows = self.settings().appearance.is_none();
-        segments(theme)
+        // 中间还隔着一条竖线。
+        segments("appearances", if follows { 2 } else { 0 }, theme)
             .items_center()
             .child(
                 blank_segment("appearance", !follows, theme)
@@ -273,6 +282,7 @@ impl Shell {
         let screens = self.screens();
         let fixed = self.settings().display.as_ref();
         let fixed = fixed.filter(|id| screens.iter().any(|screen| screen.id == **id));
+        let chosen = screens.iter().position(|screen| Some(&screen.id) == fixed);
         let options = screens.iter().enumerate().map(|(at, screen)| {
             let twins = screens.iter().filter(|it| it.name == screen.name).count();
             let name = if twins > 1 {
@@ -289,7 +299,7 @@ impl Shell {
             segment(("display", at), name, id.as_ref() == fixed, theme)
                 .on_click(Self::set(cx, move |it| it.display.clone_from(&id)))
         });
-        segments(theme)
+        segments("displays", chosen.map_or(0, |at| at + 1), theme)
             .flex_shrink(1.)
             .max_w_full()
             .flex_wrap()

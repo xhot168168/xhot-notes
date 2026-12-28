@@ -19,9 +19,7 @@ impl Shell {
     /// 刘海里现在看不看得见 XHot。
     pub(super) fn is_peeking(&self) -> bool {
         let telling = self.announced && self.notch.side() > 0.5;
-        (telling || self.notch.peek() > 0.)
-            && self.notch.outline().height >= LOW
-            && self.peek_fade() > 0.
+        (telling || self.notch.peek() > 0.) && self.notch.neck().1 >= LOW && self.peek_fade() > 0.
     }
 
     /// 展开成面板的途中，刘海里的东西让位给面板里的内容。
@@ -33,7 +31,8 @@ impl Shell {
         if !self.is_peeking() {
             return None;
         }
-        let outline = self.notch.outline();
+        // 跟着刘海自己，不跟流出来的面板。
+        let neck = self.notch.neck();
         let side = self.notch.side();
         let (width, height) = PEEK_SIZE;
         let amount = (side / width).min(1.);
@@ -58,16 +57,16 @@ impl Shell {
             div()
                 .absolute()
                 .top_0()
-                .left(px(MARGIN.0 + (panel - outline.width) / 2.))
-                .w(px(outline.width))
-                .h(px(outline.height))
+                .left(px(MARGIN.0 + (panel - neck.0) / 2.))
+                .w(px(neck.0))
+                .h(px(neck.1))
                 .overflow_hidden()
                 .opacity(self.peek_fade())
                 .child(
                     div()
                         .absolute()
                         .left(px(left))
-                        .top(px((outline.height - height) / 2.))
+                        .top(px((neck.1 - height) / 2.))
                         .child(self.mascot.render_peek(amount)),
                 )
                 .children(word),

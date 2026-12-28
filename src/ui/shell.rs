@@ -15,6 +15,7 @@ use xhot_ui::theme::blend;
 use xhot_ui::{Appearance, FONT, Lang, Theme};
 
 use super::all_notes::AllNotes;
+use super::genie::{self, Snapshot};
 use super::headline::{Flight, Headline};
 use super::mascot::{Mascot, Mood};
 use super::puff::Puff;
@@ -89,6 +90,8 @@ pub struct Shell {
     /// 因为收起面板而存下了内容，正在刘海里说一声。
     pub(super) announced: bool,
     /// 探头时右侧的笔记标题，和展开时正飞向标签的那个。
+    /// 上次收起时拍下的面板，展开和收起的途中用。
+    pub(super) snapshot: Option<Snapshot>,
     pub(super) headline: Option<Headline>,
     pub(super) flight: Option<Flight>,
     pub(super) saved: Saved,
@@ -108,7 +111,7 @@ pub struct Shell {
 
     pub(super) notch: Notch,
     pub(super) hotkey: Hotkey,
-    eyes: Box<dyn Eyes>,
+    pub(super) eyes: Box<dyn Eyes>,
     calls: UnboundedSender<Call>,
     /// 上次看外面是什么时候。
     pub(super) watched: Instant,
@@ -224,6 +227,7 @@ impl Shell {
             mascot_moved: now,
             mascot_wake: None,
             announced: false,
+            snapshot: None,
             headline: None,
             flight: None,
             saved: Saved::Yes,
@@ -513,6 +517,7 @@ impl Shell {
                 self.page = Page::Notes;
                 self.slide = Spring::new(0.);
             }
+            self.check_snapshot(window, cx);
             self.launch_headline(cx);
             self.toast_seen(cx);
             self.check_shelf(cx);
@@ -521,6 +526,8 @@ impl Shell {
             self.focus_page(window, cx);
         } else if open && !self.is_open() {
             self.closed = Some(Instant::now());
+            // 要赶在下面改动界面之前。
+            self.take_snapshot(window, cx);
             self.stop_recording(cx);
             // 下次只是悬停展开时，编辑器里不该还有光标。
             window.focus(&self.focus, cx);
@@ -776,13 +783,26 @@ impl Render for Shell {
         }
         let theme = self.theme;
         let outline = self.notch.outline();
-        let reveal = self.notch.reveal();
-        let fill = blend(gpui::black(), theme.background, reveal);
+        let fill = blend(gpui::black(), theme.background, self.tint());
         let panel = self.settings.panel.size();
-        // 内容在后半段淡入，展开途中不会看到被切开的文字。
-        let content = ((reveal - 0.45) / 0.55).clamp(0., 1.);
+        let content = self.content_opacity();
+        let picture = self.moving_picture();
+        // 标题正飞向标签栏，画面里的那一条不画，不然会有两个。
+        let skip = if self.flight.is_some() {
+            self.notch.top_inset() + tabs::HEIGHT
+        } else {
+            0.
+        };
         // 标签栏那一条深一些，连同两侧的反向圆角一起上色。
-        let band = theme.text.opacity(0.07 * content);
+        // 画面里已经有这一条；标题飞着、画面没画它时，要先露出来等着。
+        let banded = if self.flight.is_some() {
+            content.max(self.notch.reveal().powi(2))
+        } else {
+            content
+        };
+        let band = theme.text.opacity(0.07 * banded);
+        // 漏斗还没完全张开时，内容不能露到肩膀外面。
+        let inside = outline.body(self.notch.top_inset());
         let band_height = self.notch.top_inset() + tabs::HEIGHT;
 
         div()
@@ -829,14 +849,26 @@ impl Render for Shell {
                     .size_full(),
                 )
             })
+            .children(picture.map(|(image, opacity)| {
+                canvas(
+                    |_, _, _| {},
+                    move |area, (), window, _| {
+                        let top = point(area.center().x, area.top());
+                        genie::paint(&image, &outline, panel.1, skip, top, window);
+                    },
+                )
+                .absolute()
+                .size_full()
+                .opacity(opacity)
+            }))
             .children(self.render_peek())
             .when(content > 0., |root| {
                 root.child(
                     div()
                         .absolute()
                         .top_0()
-                        .left(px(MARGIN.0 + (panel.0 - outline.width) / 2.))
-                        .w(px(outline.width))
+                        .left(px(MARGIN.0 + (panel.0 - inside) / 2.))
+                        .w(px(inside))
                         .h(px(outline.height))
                         .overflow_hidden()
                         .opacity(content)
@@ -848,16 +880,31 @@ impl Render for Shell {
                             div()
                                 .absolute()
                                 .top_0()
-                                .left(px((outline.width - panel.0) / 2.))
+                                .left(px((inside - panel.0) / 2.))
                                 .w(px(panel.0))
                                 .h(px(panel.1))
                                 .child(self.render_panel(cx)),
                         ),
                 )
             })
+            .when(outline.funnel.is_some(), |root| {
+                root.child(
+                    canvas(
+                        |_, _, _| {},
+                        move |area, (), window, _| {
+                            let top = point(area.center().x, area.top());
+                            if let Some(path) = outline.path(top) {
+                                genie::paint_shade(&outline, path, window);
+                            }
+                        },
+                    )
+                    .absolute()
+                    .size_full(),
+                )
+            })
             .children(self.render_headline(
                 fill,
-                blend(fill, theme.text, 0.07 * content),
+                blend(fill, theme.text, 0.07 * banded),
                 window,
                 cx,
             ))

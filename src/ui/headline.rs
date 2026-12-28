@@ -26,7 +26,7 @@ const SPEED: f32 = 45.;
 const FADE: f32 = 16.;
 const WHITE: f32 = 0.85;
 /// 展开到这时标题已经到位，之后别的标签才浮现，不会叠在一起。
-const ARRIVE: f32 = 0.8;
+const ARRIVE: f32 = 0.9;
 
 /// 探头时的标题。
 #[derive(Debug)]
@@ -169,15 +169,15 @@ impl Shell {
 
     /// 标题在窗口里的位置。跟着刘海的右边走；放得下时，真刘海那一截里居中，画的刘海里靠右。
     fn headline_spot(&self, headline: &Headline) -> TitleSpot {
-        let outline = self.notch.outline();
+        let neck = self.notch.neck();
         let room = self.headline_room();
         let width = headline.width.unwrap_or(room).min(room);
         let spare = room - width;
         let spare = if self.notch.is_real() { spare / 2. } else { 0. };
-        let right = MARGIN.0 + (self.settings.panel.size().0 + outline.width) / 2.;
+        let right = MARGIN.0 + (self.settings.panel.size().0 + neck.0) / 2.;
         TitleSpot {
             left: right - RIGHT - spare - width,
-            top: (outline.height - LINE) / 2.,
+            top: (neck.1 - LINE) / 2.,
             room: width,
         }
     }

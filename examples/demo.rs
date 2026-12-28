@@ -3,7 +3,7 @@
 //!     cargo run --release --example demo -- <屏幕名片段> [keyboard]
 //!
 //! 环境变量 `XHOT_NOTES_DEMO` 换一段：不设是刘海的唤起规则，`panel` 是面板里的各个页面，
-//! `small` 是小号面板，`peek` 是探头，`shelf` 是暂存架，`undo` 是删除后的倒计时，`save`、`save-small`、
+//! `small` 是小号面板，`peek` 是探头，`genie` 是神奇效果，`shelf` 是暂存架，`undo` 是删除后的倒计时，`save`、`save-small`、
 //! `save-shelf`、`save-undo` 是存好后冒出的「已保存」，`memory`、`rest` 和
 //! `typing` 用来量内存，`readme` 和 `readme-en` 是 README 配图用的中英文深色画面。
 //!
@@ -22,7 +22,7 @@ use gpui::{
     TouchPhase, Window, WindowHandle, point, prelude::*, px,
 };
 use xhot_notes::notch::cover::Cover;
-use xhot_notes::notch::{Cursor, Eyes, MARGIN, Mouse, Screen, platform};
+use xhot_notes::notch::{Cursor, Eyes, MARGIN, Mouse, Picture, Screen, platform};
 use xhot_notes::notes::NoteId;
 use xhot_notes::settings::{PanelSize, Settings, Summon};
 use xhot_notes::ui::tabs::TabEvent;
@@ -197,6 +197,23 @@ const SMALL: Script = &[
     (Set(|s| s.panel = PanelSize::Large), 0.8, "大号"),
     (Go(Page::Settings), 0.6, "大号设置"),
     (Look, 0.3, "结束"),
+];
+
+/// 展开和收起的神奇效果：第一次没有画面可用，第二次有。
+const GENIE: Script = &[
+    (Set(light), 0., ""),
+    (Move(0., 500.), 1., "收着"),
+    (Toggle, 1.2, "第一次展开"),
+    (Keys("escape"), 1.2, "收起"),
+    (Toggle, 1.2, "再次展开"),
+    (Keys("escape"), 0.12, "收到一半"),
+    (Toggle, 1., "又展开"),
+    (Set(dark), 0.5, ""),
+    (Keys("escape"), 1.2, "深色收起"),
+    (Set(|s| s.summon = Summon::Click), 0.3, ""),
+    (Move(0., 10.), 0.6, "等着点"),
+    (Click(0., 10.), 1.2, "点击展开"),
+    (Keys("escape"), 1.2, "结束"),
 ];
 
 const PEEK: Script = &[
@@ -414,6 +431,10 @@ impl Eyes for Scripted {
 
     fn cover(&mut self, _: &Screen) -> Cover {
         self.0.borrow().cover
+    }
+
+    fn picture(&mut self, window: &Window) -> Option<Picture> {
+        platform::Eyes::default().picture(window)
     }
 
     fn may_take_keyboard(&self) -> bool {
@@ -636,6 +657,7 @@ fn main() {
         Ok("panel") => PANEL,
         Ok("small") => SMALL,
         Ok("peek") => PEEK,
+        Ok("genie") => GENIE,
         Ok("save") => SAVE,
         Ok("save-small") => SAVE_SMALL,
         Ok("save-shelf") => SAVE_SHELF,

@@ -69,6 +69,7 @@ impl Shell {
                 true,
                 "7",
             ),
+            ("link", icons::LINK, Command::Link, texts.link, false, "K"),
         ];
         let formats = formats.map(|(id, picture, command, name, shift, key)| {
             tool(id, name, &theme)

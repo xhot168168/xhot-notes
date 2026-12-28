@@ -15,16 +15,38 @@ pub struct Feel {
     pub damping: f32,
 }
 
-/// 展开，略带回弹。
+/// 刘海自己变宽、变高，略带回弹。
 pub const OPEN: Feel = Feel {
     response: 0.28,
     damping: 0.86,
 };
-/// 收起，干脆，不回弹。
+/// 刘海变回原样，干脆，不回弹。
 pub const CLOSE: Feel = Feel {
     response: 0.2,
     damping: 1.,
 };
+
+/// 面板从刘海里流出来，到位时轻轻一弹。
+pub const POUR: Feel = Feel {
+    response: 0.5,
+    damping: 0.8,
+};
+/// 面板被吸回刘海，吸进去后刘海鼓一下。
+pub const SWALLOW: Feel = Feel {
+    response: 0.52,
+    damping: 0.66,
+};
+
+/// 从 `a` 到 `b` 走了 `t`。
+pub fn mix(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
+}
+
+/// 两头慢、中间快，从 0 到 1。
+pub fn smooth(t: f32) -> f32 {
+    let t = t.clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
 
 const STEP: f32 = 1. / 480.;
 

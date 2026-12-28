@@ -22,6 +22,9 @@ ADAPTED = """\
 crates/xhot-ui/src/sun_moon.rs
   From Uiverse.io by Type-Delta - https://uiverse.io/Type-Delta/happy-mule-45
   MIT License, Copyright (c) Type-Delta
+crates/xhot-ui/src/widgets.rs
+  From Uiverse.io by gharsh11032000 - https://uiverse.io/gharsh11032000/green-liger-89
+  MIT License, Copyright (c) gharsh11032000 (Harsh Gupta)
 """
 
 

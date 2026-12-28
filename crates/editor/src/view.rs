@@ -355,9 +355,9 @@ impl Editor {
         found
     }
 
-    /// 光标现在有多亮。不闪：一直重画的话，显卡驱动会一直占着约 190 MB 内存。
+    /// 光标现在有多亮。
     fn caret_opacity(&self, window: &Window) -> f32 {
-        if !self.focus.is_focused(window) || !self.buffer.selection.is_empty() {
+        if self.dark || !self.focus.is_focused(window) || !self.buffer.selection.is_empty() {
             0.
         } else if window.is_window_active() {
             1.
