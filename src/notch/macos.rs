@@ -1,9 +1,9 @@
 //! macOS 的窗口操作。全部在主线程调用。
 
 use gpui::Window;
-use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
+use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+use objc2::{MainThreadMarker, ffi, sel};
 use objc2_app_kit::{
     NSApplication, NSEvent, NSPasteboard, NSPasteboardNameDrag, NSPasteboardTypeFileURL, NSScreen,
     NSView, NSWindow, NSWindowAnimationBehavior, NSWindowCollectionBehavior, NSWindowStyleMask,
@@ -36,6 +36,7 @@ impl Native {
 
     /// 建好窗口后调用一次。
     pub fn prepare(&self) {
+        tell_input_methods_the_level();
         // 带标题栏样式的窗口会被系统压到菜单栏下面，换成无边框才能贴住屏幕顶边。
         // 换样式时系统会让视图不再接收按键，要还给它，不然拿到键盘也打不进字。
         let keys_go_to = self.0.firstResponder();
@@ -126,6 +127,25 @@ impl Native {
         let frame = NSRect::new(NSPoint::new(left, bottom), size);
         if self.0.frame() != frame {
             self.0.setFrame_display(frame, true);
+        }
+    }
+}
+
+/// 让输入法的候选条显示在面板上面。
+///
+/// 输入法会问文字视图在第几层，GPUI 没有回答，候选条就放在第 20 层，被第 101 层的面板盖住。
+fn tell_input_methods_the_level() {
+    extern "C-unwind" fn level(view: &NSView, _: Sel) -> isize {
+        view.window().map_or(0, |window| window.level())
+    }
+
+    if let Some(class) = AnyClass::get(c"GPUIView") {
+        // SAFETY: 签名和 NSTextInputClient 的 windowLevel 一致。已经有这个方法时什么也不做。
+        unsafe {
+            let level =
+                std::mem::transmute::<extern "C-unwind" fn(&NSView, Sel) -> isize, Imp>(level);
+            let class = std::ptr::from_ref(class).cast_mut();
+            ffi::class_addMethod(class, sel!(windowLevel), level, c"q@:".as_ptr());
         }
     }
 }
