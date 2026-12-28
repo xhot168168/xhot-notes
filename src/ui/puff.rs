@@ -76,11 +76,12 @@ impl Shell {
 
     /// 放在底栏 XHot 的方框里，自己不占地方，也不接鼠标。`side` 是 XHot 多高。
     ///
-    /// 平时在头顶。那里有暂存架或提示条时，改在底栏里、从它左边升起，不盖住别的字。
+    /// 平时在头顶，有暂存架时也是。头顶是提示条时，改在底栏里、从它左边升起，不盖住「撤销」。
+    /// 有暂存架时提示条在架子上面，碰不到。
     pub(super) fn render_puff(&self, side: f32, _: &Context<Self>) -> Option<impl IntoElement> {
         let puff = self.puff.as_ref()?;
         let theme = &self.theme;
-        let crowded = self.shelf.height() > 0. || self.toast.is_some();
+        let crowded = self.toast.is_some() && self.shelf.height() <= 0.;
         let word = div()
             .debug_selector(|| "puff".into())
             .flex_none()
