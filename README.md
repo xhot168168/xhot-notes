@@ -1,7 +1,7 @@
 <p align="center">简体中文 | <a href="./README.en.md">English</a></p>
 
 <p align="center">
-  <img src="./assets/readme/hero.svg" width="100%" alt="XHot Notes：住在屏幕刘海里的笔记。想到就记，即用即走。动画里，鼠标移到屏幕顶部，刘海展开成笔记面板；打完一行算式，勾掉一条任务，点一下别处，面板就收回刘海。">
+  <img src="./assets/readme/hero.svg" width="100%" alt="XHot Notes：住在屏幕刘海里的笔记。想到就记，即用即走。动画里，先对 AI 助手说「帮我记一下：周五出差」，它回复已记到 XHot Notes；鼠标移到屏幕顶部，刘海展开成笔记面板，刚记的那篇就在第一个标签；打完一行算式，勾掉一条任务，点一下别处，面板就收回刘海。">
 </p>
 
 <p align="center">
