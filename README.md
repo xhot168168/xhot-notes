@@ -1,16 +1,30 @@
 <p align="center">简体中文 | <a href="./README.en.md">English</a></p>
 
 <p align="center">
-  <img src="./assets/readme/hero.svg" width="100%" alt="XHot Notes：住在屏幕刘海里的笔记。想到就记，即用即走。动画里，鼠标移到屏幕顶部，刘海展开成笔记面板；打完一行算式，勾掉一条任务，点一下别处，面板就收回刘海。">
+  <img src="./assets/readme/hero.svg" width="100%" alt="XHot Notes：住在屏幕刘海里的笔记。想到就记，即用即走。动画里，先对 AI 助手说「帮我记一下：周五出差」，它回复已记到 XHot Notes；鼠标移到屏幕顶部，刘海展开成笔记面板，刚记的那篇就在第一个标签；打完一行算式，勾掉一条任务，点一下别处，面板就收回刘海。">
 </p>
 
 <p align="center">
+  <a href="#让-ai-助手帮你记">AI 助手</a> ·
   <a href="#下载">下载</a> ·
   <a href="#使用方法">使用方法</a> ·
   <a href="./CHANGELOG.md">更新记录</a>
 </p>
 
 鼠标移到屏幕顶部，刘海就会展开成笔记面板；写完点一下别处，它就收回去。支持 macOS 和 Windows，没有刘海的屏幕也能用。
+
+## 让 AI 助手帮你记
+
+跟 Claude Code、Codex 等 AI 助手说一句「帮我记一下」，内容就会存进 XHot Notes，并在第一个标签里打开。
+
+| 你说 | AI 助手会 |
+| --- | --- |
+| 「帮我记一下：明天下午三点评审」 | 新建一篇笔记 |
+| 「把刚才的结论记到刘海笔记」 | 把对话里的结论存成笔记 |
+| 「购物清单里再加上面包」 | 补到原来那篇里 |
+| 「我的笔记里，预算是多少？」 | 找到那篇，告诉你答案 |
+
+第一次用时，打开 XHot Notes 的设置，在「AI 助手」那一行点「复制提示词」，发给你的 AI 助手，它会自己装好。AI 助手读到的笔记内容会交给它背后的 AI 服务。
 
 <p align="center">
   <img src="./assets/readme/features.svg" width="100%" alt="三个功能的截图：文件可以先放在刘海里，要用再拖走；搜索时标题和正文一起搜；有 8 种主题颜色，支持浅色和深色。">
@@ -19,12 +33,12 @@
 ## 下载
 
 <p align="center">
-  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.3/xhot-notes-0.1.3-macos-apple-silicon.dmg"><img src="./assets/readme/download-macos-apple-silicon.svg" width="32%" alt="下载 macOS 版，Apple 芯片"></a>
-  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.3/xhot-notes-0.1.3-macos-intel.dmg"><img src="./assets/readme/download-macos-intel.svg" width="32%" alt="下载 macOS 版，Intel"></a>
-  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.3/xhot-notes-0.1.3-windows-x64-setup.exe"><img src="./assets/readme/download-windows.svg" width="32%" alt="下载 Windows 版，64 位"></a>
+  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.4/xhot-notes-0.1.4-macos-apple-silicon.dmg"><img src="./assets/readme/download-macos-apple-silicon.svg" width="32%" alt="下载 macOS 版，Apple 芯片"></a>
+  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.4/xhot-notes-0.1.4-macos-intel.dmg"><img src="./assets/readme/download-macos-intel.svg" width="32%" alt="下载 macOS 版，Intel"></a>
+  <a href="https://github.com/xhot168168/xhot-notes/releases/download/v0.1.4/xhot-notes-0.1.4-windows-x64-setup.exe"><img src="./assets/readme/download-windows.svg" width="32%" alt="下载 Windows 版，64 位"></a>
 </p>
 
-当前版本是 0.1.3，需要 macOS 12 或 Windows 10 及以上。Mac 的芯片型号可以在苹果菜单的「关于本机」里查看。
+当前版本是 0.1.4，需要 macOS 12 或 Windows 10 及以上。Mac 的芯片型号可以在苹果菜单的「关于本机」里查看。
 
 如果第一次打不开，macOS 到「系统设置 → 隐私与安全性」点「仍要打开」，Windows 点「更多信息 → 仍要运行」。
 

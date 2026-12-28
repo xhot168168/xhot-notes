@@ -38,6 +38,10 @@ pub struct Summary {
     pub modified: SystemTime,
 }
 
+/// AI 助手存完笔记，在笔记目录里用这个文件说要打开哪几篇，一行一个文件名。看过就删。
+/// 放在笔记目录里，它不用再要一次别处的写权限。写法也在 `skills/xhot-notes/SKILL.md` 里。
+const WANTED: &str = ".xhot-open";
+
 /// 磁盘上发生的、界面需要知道的变化。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Change {
@@ -47,6 +51,8 @@ pub enum Change {
     Conflicted { ours: NoteId, theirs: NoteId },
     /// 文件被别的程序删除或移走。
     Vanished(NoteId),
+    /// 别的程序想让人看到这一篇。
+    Wanted(NoteId),
 }
 
 /// 把文件丢进废纸篓的办法。测试换成别的，不碰用户真正的废纸篓。
@@ -341,6 +347,19 @@ impl Library {
         }
     }
 
+    /// 排成第一个标签，没开着就打开。`show` 表示同时切换过去。
+    pub fn bring_first(&mut self, id: NoteId, show: bool) {
+        if self.position(id).is_none() {
+            return;
+        }
+        self.tabs.retain(|tab| *tab != id);
+        self.tabs.insert(0, id);
+        if show {
+            self.active = id;
+        }
+        self.remember();
+    }
+
     /// 新建并切换过去。
     pub fn create(&mut self, text: &str) -> NoteId {
         let id = self.new_id();
@@ -545,6 +564,8 @@ impl Library {
 
     /// 看看磁盘上有没有被别的程序改过。由界面定时调用，要快。
     pub fn poll(&mut self) -> Vec<Change> {
+        // 要在列目录之前看：笔记先写好才留的话，看到话时笔记一定列得到。
+        let wanted = self.take_wanted();
         // 目录暂时读不到（硬盘拔了）不等于笔记都被删了。
         let Ok(scan) = disk::scan(&self.dir) else {
             return std::mem::take(&mut self.changes);
@@ -574,8 +595,24 @@ impl Library {
             self.notes.retain(|note| note.id != id);
             self.changes.push(Change::Vanished(id));
         }
+        for file in wanted.lines().map(str::trim) {
+            let note = self
+                .notes
+                .iter()
+                .find(|it| it.file.as_deref() == Some(file));
+            self.changes.extend(note.map(|it| Change::Wanted(it.id)));
+        }
         self.remember();
         std::mem::take(&mut self.changes)
+    }
+
+    fn take_wanted(&self) -> String {
+        let path = self.dir.join(WANTED);
+        match disk::read(&path) {
+            // 删不掉就不理，不然每秒都要打开一次。
+            Ok(Found::Text(loaded)) if std::fs::remove_file(&path).is_ok() => loaded.text,
+            _ => String::new(),
+        }
     }
 
     /// 处理目录里多出来的文件：可能是某一篇被改了名，也可能是新的。

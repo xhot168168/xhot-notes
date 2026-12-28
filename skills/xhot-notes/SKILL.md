@@ -1,11 +1,15 @@
 ---
 name: xhot-notes
-description: Read, search, create, append to and edit the user's notes in XHot Notes, a note app that lives in the screen's notch. Use when the user mentions XHot Notes, XHot 笔记, 刘海笔记 or notch notes, or asks to jot something down in the notch (记到刘海里).
+description: Save and manage the user's notes in XHot Notes, the note app in their screen's notch. Use this whenever the user asks you to note, jot down or save something as a note, even if they do not name an app, with words such as 帮我记一下, 记一下, 记下来, 记个笔记, 记到笔记, 存到笔记, 记到刘海笔记, 记到刘海, note this down, jot this down or save this to my notes. Also use it to find, read, add to or edit their notes, and when they mention XHot Notes or 刘海笔记. Not for editing a file the user names, or for remembering how the user wants you to work.
 ---
 
 # XHot Notes
 
 Every note is a plain Markdown file in one folder. Work on the files directly. There is no command line tool. If the app is running, it picks up your changes within about a second.
+
+## Save right away
+
+"帮我记一下", "记到笔记", "记到刘海笔记", "note this down" and similar requests all mean: save it to XHot Notes now. Do not ask which app or folder to use. If the user does not say what to save, save the part of the conversation they are referring to, and keep it short. Ask only if you cannot tell what that is.
 
 ## Find the notes folder
 
@@ -31,15 +35,24 @@ Do this every time. The user can move the folder.
 - When the user asks to jot something down without naming a note, create a new one with a short title taken from the content.
 - Start with `# Title` and name the file `Title.md`, using the same words. Replace `/ \ : * ? " < > |` in the file name only with spaces: `# A/B test` goes in `A B test.md`.
 - Never overwrite an existing file. If the name is taken, use `Title 2.md`, then `Title 3.md`. Keep the heading as `# Title` and tell the user a note with that title already existed.
-- Next to words like "tomorrow", add the actual date.
+- Next to words like "tomorrow", add the actual date. Keep such words out of the title.
 - Write UTF-8. Tasks are `- [ ] ` and `- [x] `.
 
 ## Change a note
 
 - Read the file again right before you write. The user may be typing in it.
-- Prefer adding to the end. For other edits, change only the lines involved and keep the rest as it is.
+- Prefer adding to the end, on a new line even if the file does not end with one. For other edits, change only the lines involved and keep the rest as it is.
 - Replace a whole note only when the user asks for that. If it is unclear, ask first.
 - If the user and you change a note at the same moment, the app keeps both versions as two notes. If a numbered copy appears right after your change, tell the user and do not merge or remove it yourself.
+
+## Show it in the app
+
+After you create or change a note, add its file name as a line to `.xhot-open` in the notes folder. The app opens that note as the first tab and deletes the file. Do this last, in the same command as the write if you can:
+
+- macOS: `printf '%s\n' 'Title.md' >> "$folder/.xhot-open"`
+- Windows: `Add-Content -Encoding utf8 -LiteralPath "$folder\.xhot-open" -Value 'Title.md'`
+
+Skip this when you only read, search or delete.
 
 ## Do not
 
@@ -49,4 +62,4 @@ Do this every time. The user can move the folder.
 
 ## When you finish
 
-Say which note you created or changed. A new note does not open by itself: the user can find it under "All notes" (全部笔记) in the app.
+Say in one sentence which note you saved or changed, and that it is the first tab in XHot Notes. You do not need to check whether the app is running: if it is not, it opens the note the next time it starts.

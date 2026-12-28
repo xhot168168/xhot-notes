@@ -188,11 +188,11 @@ const ZH: Texts = Texts {
     folder_fallback: |path| format!("读不到「{path}」，先用默认文件夹"),
     save_first: "当前笔记还没存上，先不换文件夹",
     agent: "AI 助手",
-    agent_more: "发给 Claude Code、Codex 等，让它们读写笔记。读到的内容会交给你用的 AI 服务",
+    agent_more: "发给 Claude Code、Codex 等，以后说「帮我记一下」就会存到这里。读到的内容会交给你用的 AI 服务",
     agent_copy: "复制提示词",
     agent_copied: "已复制，粘贴给 AI 助手就行",
     agent_prompt: "\
-请帮我安装 XHot Notes（刘海笔记）的 Skill，以后你就能读写我的笔记：
+请帮我安装 XHot Notes（刘海笔记）的 Skill。以后我说「帮我记一下」「记到笔记」「记到刘海笔记」，你就直接存到 XHot Notes：
 
 1. 把下面代码块里的全文原样存成 `xhot-notes/SKILL.md`，放进你的全局技能目录。Claude Code 是 `~/.claude/skills/`，Codex、Cursor 和其他助手一般是 `~/.agents/skills/`。目录不存在就新建，已有旧版就替换。
 2. 按里面的方法找到笔记文件夹，只列出文件名，确认能读到。不要新建或修改笔记。
@@ -297,11 +297,11 @@ const EN: Texts = Texts {
     folder_fallback: |path| format!("Can’t read “{path}”. Using the default folder for now"),
     save_first: "This note isn’t saved yet, so the folder was not changed",
     agent: "AI assistants",
-    agent_more: "Lets Claude Code, Codex and others use your notes. What they read goes to your AI provider",
+    agent_more: "Send it to Claude Code or Codex, then just say “note this down”. What they read goes to your AI provider",
     agent_copy: "Copy prompt",
     agent_copied: "Copied. Paste it to your AI assistant",
     agent_prompt: "\
-Please install the XHot Notes skill so you can read and write my notes:
+Please install the XHot Notes skill. From then on, when I say “note this down” or “save this to my notes”, save it to XHot Notes:
 
 1. Save the full text in the code block below, unchanged, as `xhot-notes/SKILL.md` in your global skills folder. That is `~/.claude/skills/` for Claude Code, and usually `~/.agents/skills/` for Codex, Cursor and others. Create the folder if it is missing, and replace any older version.
 2. Follow it to find my notes folder and list the file names only, to check that you can read it. Do not create or change any notes.

@@ -12,6 +12,7 @@ settings 只留上半截，下面有显示器的名字。改了界面就重拍�
 import base64
 import io
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -32,12 +33,14 @@ EAR = 24
 FULL, REST = (600, 510), (170, 28)
 GROW = FULL[0] / PANEL[0] * 2
 # 一轮动画几秒，从第几秒开始放；第几秒展开、点进正文、开始打字、勾选、收起；每个字隔几秒。
-LOOP, BEGIN = 10, 2.3
-OPENS, CLICKS, TYPES, TICKS, CLOSES, KEY = 1.24, 2.7, 3, 5.9, 7.6, 0.11
+LOOP, BEGIN = 13.6, 0.5
+OPENS, CLICKS, TYPES, TICKS, CLOSES, KEY = 4.84, 6.3, 6.6, 9.5, 11.2, 0.11
+# 展开之前先跟 AI 助手说话：第几秒开始打字、打完、发出去、收到回复。
+ASKS, ASKED, SENDS, SAVED = 0.3, 2.2, 2.5, 3.1
 # 漏斗两侧的曲线分几段；面板切成几条。
 SEGMENTS, STRIPS = 20, 48
 # 截图里打字的那一行、勾选的那一行。
-LINE, TASK = (110, 560, 640, 606), (110, 314, 480, 356)
+LINE, TASK = (110, 498, 640, 544), (110, 314, 480, 356)
 # XHot 的轮廓，和 assets/brand/logo.svg 一样。
 FLAME = (
     '<path fill="#fff" d="M512 940C322 940 180 812 180 636 180 500 268 440 262 306 260 272 290 260 314 284 346 318 380 350 '
@@ -51,8 +54,9 @@ WORDS = {
         "tagline": "住在屏幕刘海里的笔记",
         "subtitle": "想到就记，即用即走",
         "title": "XHot Notes：住在屏幕刘海里的笔记",
-        "desc": "动画：一台笔记本电脑，鼠标移到屏幕顶部的刘海上，一块深色的笔记面板从刘海里流出来。在笔记里打一行算式，结果自动出现；再勾掉一条任务。点一下面板外面，面板又被吸回刘海。",
+        "desc": "动画：在电脑上对 AI 助手说「帮我记一下：周五出差」，它回复已记到 XHot Notes。鼠标移到屏幕顶部的刘海上，一块深色的笔记面板从刘海里流出来，刚记的那篇就在第一个标签。在笔记里打一行算式，结果自动出现；再勾掉一条任务。点一下面板外面，面板又被吸回刘海。",
         "menu": ("文件", "编辑", "窗口"),
+        "chat": ("AI 助手", "帮我记一下", "：周五出差，要订机票、订酒店、带合同", "已记到 XHot Notes：周五出差"),
         "features": [
             ("暂存文件", "先放在刘海里，要用再拖走"),
             ("搜索笔记", "标题和正文一起搜"),
@@ -65,8 +69,9 @@ WORDS = {
         "tagline": "Notes that live in your screen’s notch",
         "subtitle": "Jot it down, get back to it",
         "title": "XHot Notes: notes that live in your screen’s notch",
-        "desc": "Animation: on a laptop, the pointer moves to the notch at the top of the screen. A dark notes panel pours out of the notch. A sum is typed into the note and its result appears, then a task is ticked off. A click outside the panel draws it back in.",
+        "desc": "Animation: on a laptop, an AI assistant is told “Note this down: Friday trip” and replies that it is saved to XHot Notes. The pointer moves to the notch at the top of the screen and a dark notes panel pours out, with the new note in the first tab. A sum is typed into the note and its result appears, then a task is ticked off. A click outside the panel draws it back in.",
         "menu": ("File", "Edit", "Window"),
+        "chat": ("AI assistant", "Note this down", ": Friday trip, flight, hotel, contract", "Saved to XHot Notes: Friday trip"),
         "features": [
             ("File shelf", "Drop files here, drag out later"),
             ("Search", "Look through titles and text"),
@@ -95,7 +100,7 @@ def without_caret(name: str) -> tuple:
     """抹掉光标的截图，和光标的左右两边。那一行的最上面只有光标够得着。"""
     shot = Image.open(HERE / f"{name}.png").convert("RGBA")
     paper = shot.getpixel((SIDE + 20, LINE[1]))
-    found = [x for x in range(LINE[0], LINE[2]) if shot.getpixel((x, 566)) != paper]
+    found = [x for x in range(LINE[0], LINE[2]) if shot.getpixel((x, LINE[1] + 6)) != paper]
     assert found and found[-1] - found[0] < 8, f"{name} 里认不出光标"
     shot.paste(paper, (found[0], LINE[1], found[-1] + 1, LINE[3]))
     return shot, found[0], found[-1] + 1
@@ -203,11 +208,39 @@ def animate(attribute: str, times: list, values: list, tag: str = "animate", mor
     )
 
 
-def hero(lang: str) -> str:
-    """一台电脑：鼠标移上去，面板从刘海里流出来；打一行字，勾一条任务；点外面又被吸回去，和程序里一样。
+def chat(lang: str) -> str:
+    """AI 助手的窗口：打一句话，发出去，收到回复。"""
+    name, key, rest, answer = WORDS[lang]["chat"]
+    size, right = 21, 844
+    # 英文按词出，中文按字出。
+    split = lambda text: re.findall(r"\S+\s*|\s+", text) if lang else list(text)
+    parts = [(part, TINT) for part in split(key)] + [(part, WHITE) for part in split(rest)]
+    typed = ""
+    for at, (part, color) in enumerate(parts):
+        shown = ASKS + (ASKED - ASKS) * at / (len(parts) - 1)
+        typed += f'<tspan fill="{color}" fill-opacity="0">{part}{switch("fill-opacity", [(0, 0), (shown, 1), (SENDS, 0)])}</tspan>'
+    long = sum(1 if ord(letter) > 255 else 0.46 for letter in key + rest) * size + 40
 
-    从展开着的时候开始放，第一眼就看得到面板。不放动画的地方看到的也是展开后的样子，
-    所以每个元素写的都是那时的值。
+    def later(moment: float) -> str:
+        return switch("opacity", [(0, 0), (moment, 1)])
+
+    return (
+        f'<text x="550" y="106" font-size="16" text-anchor="middle" fill="{SOFT}">{name}</text>'
+        f'<rect x="256" y="440" width="588" height="48" rx="24" fill="#fff" fill-opacity=".08" stroke="#fff" stroke-opacity=".16"/>'
+        f'<circle cx="820" cy="464" r="16" fill="{TINT}"/><path d="M820 472v-15m-6 6 6-6 6 6" fill="none" stroke="#10191B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'
+        f'<text x="278" y="471.5" font-size="{size}" xml:space="preserve">{typed}</text>'
+        f'<g>{later(SENDS)}<rect x="{right - long:.0f}" y="136" width="{long:.0f}" height="50" rx="18" fill="#2F6E74"/>'
+        f'<text x="{right - long / 2:.0f}" y="168.5" font-size="{size}" text-anchor="middle" fill="{WHITE}"><tspan font-weight="700">{key}</tspan>{rest}</text></g>'
+        f'<g>{later(SAVED)}<circle cx="270" cy="228" r="13" fill="{TINT}"/><path d="m264 228 4.4 4.4 7.6-8.4" fill="none" stroke="#10191B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'
+        f'<text x="296" y="235.5" font-size="{size}" fill="{WHITE}">{answer}</text></g>'
+    )
+
+
+def hero(lang: str) -> str:
+    """一台电脑：先让 AI 助手记一条；鼠标移上去，面板从刘海里流出来，刚记的就在第一个标签；
+    打一行字，勾一条任务；点外面又被吸回去，和程序里一样。
+
+    不放动画的地方看到的是展开后的样子，所以每个元素写的都是那时的值。
     """
     words = WORDS[lang]
     height, cx = 904, 600
@@ -250,7 +283,7 @@ def hero(lang: str) -> str:
         f'<clipPath id="written"><rect x="{edge:.2f}" y="{LINE[1] * scale:.2f}" width="0" height="{(LINE[3] - LINE[1]) * scale:.2f}">{switch("width", shown)}</rect></clipPath>'
         f'<g clip-path="url(#written)"><use xlink:href="#line"/></g>'
         f'<g opacity="0">{switch("opacity", [(0, 0), (TICKS, 1), (gone, 0)])}<use xlink:href="#task"/></g>'
-        f'<rect x="{edge + stops[0] * scale:.1f}" y="{564 * scale:.1f}" width="2" height="{38 * scale:.1f}" fill="{TINT}" opacity="0">{switch("x", caret)}{switch("opacity", blinks)}</rect>'
+        f'<rect x="{edge + stops[0] * scale:.1f}" y="{(LINE[1] + 4) * scale:.1f}" width="2" height="{38 * scale:.1f}" fill="{TINT}" opacity="0">{switch("x", caret)}{switch("opacity", blinks)}</rect>'
     )
     # 面板切成横条，每条缩到漏斗在那一行的宽度。条和条叠一点，免得露缝。
     tall = FULL[1] / STRIPS
@@ -265,8 +298,9 @@ def hero(lang: str) -> str:
         changed = f'<g opacity="0">{switch("opacity", [(0, 0), (TICKS, 1), (gone, 0)])}<use xlink:href="#changes"/></g>' if rows else ""
         strips += f'<g clip-path="url(#s{at})"><use xlink:href="#panel"/>{changed}{zoom}</g>'
     # 鼠标：移到刘海上，点进正文，去勾任务，再点一下外面。
-    stay = [(0, "640 430"), (0.4, "640 430"), (1.2, "490 12"), (2, "490 12"), (CLICKS - 0.1, "560 364"), (5.1, "560 364")]
-    stay += [(TICKS - 0.1, "209 208"), (6.6, "209 208"), (CLOSES - 0.1, "850 520"), (9, "850 520"), (LOOP, "640 430")]
+    stay = [(0, "700 350"), (OPENS - 0.84, "700 350"), (OPENS - 0.04, "490 12"), (OPENS + 0.76, "490 12"), (CLICKS - 0.1, "560 326")]
+    stay += [(TICKS - 0.8, "560 326"), (TICKS - 0.1, "209 208"), (TICKS + 0.7, "209 208"), (CLOSES - 0.1, "850 520")]
+    stay += [(LOOP - 1, "850 520"), (LOOP, "700 350")]
     presses = [(0, 1)]
     for at in (CLICKS, TICKS, CLOSES):
         presses += [(at - 0.1, 1), (at, 0.8), (at + 0.12, 1)]
@@ -280,13 +314,11 @@ def hero(lang: str) -> str:
         + "</g>"
     )
     menu = "".join(f'<text x="{58 + at * 58}" y="20">{word}</text>' for at, word in enumerate(words["menu"]))
-    # 正在用的另一个窗口，只画个大概：左边一列目录，右边几段字。
+    # AI 助手的窗口：左边一列目录只画个大概，右边是对话。
     lines = "".join(
         f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{h / 2}"/>'
         for x, y, w, h in [
             (96, 134, 74, 10), (96, 166, 96, 10), (96, 198, 62, 10), (96, 230, 84, 10),
-            (268, 134, 250, 16), (268, 178, 520, 10), (268, 206, 548, 10), (268, 234, 470, 10), (268, 262, 505, 10),
-            (268, 316, 190, 16), (268, 360, 540, 10), (268, 388, 498, 10), (268, 416, 552, 10), (268, 444, 420, 10),
         ]
     )
     return f"""<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="{height}" viewBox="0 0 1200 {height}" role="img" aria-labelledby="title desc">
@@ -319,7 +351,7 @@ def hero(lang: str) -> str:
 <g id="window"><rect x="72" y="76" width="796" height="430" rx="14" fill="#14272D" fill-opacity=".78"/>
 <path d="M232 76v430" stroke="#fff" stroke-opacity=".1"/>
 <g fill="#fff" fill-opacity=".3"><circle cx="98" cy="100" r="6"/><circle cx="118" cy="100" r="6"/><circle cx="138" cy="100" r="6"/></g>
-<g fill="#fff" fill-opacity=".17">{lines}</g></g>
+<g fill="#fff" fill-opacity=".17">{lines}</g>{chat(lang)}</g>
 <rect width="{sw}" height="28" fill="#0B1A1F" fill-opacity=".4"/>
 <g fill="#fff" font-size="13"><circle cx="30" cy="15" r="5"/>{menu}<text x="{sw - 22}" y="20" text-anchor="end">10:24</text></g>
 <g transform="translate({sw - 92} 4) scale(0.02)">{FLAME}</g>

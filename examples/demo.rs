@@ -326,7 +326,7 @@ const README: Script = &[
     (Move(0., 500.), 0.3, ""),
     (Toggle, 1.2, ""),
     // 先删掉算式再打一遍，顶图用这三张演示打字和勾选。
-    (Press(400., 291.), 0.2, ""),
+    (Press(400., 260.), 0.2, ""),
     (Keys("shift-home"), 0.1, ""),
     (Keys("backspace"), 0.5, "panel"),
     (Write("机票 1280 + 酒店 460 × 2 =", 0.03), 0.5, "typed"),
@@ -343,7 +343,7 @@ const README_EN: Script = &[
     (Move(0., 500.), 0.3, ""),
     (Toggle, 1.2, ""),
     // 先删掉算式再打一遍，顶图用这三张演示打字和勾选。
-    (Press(400., 291.), 0.2, ""),
+    (Press(400., 260.), 0.2, ""),
     (Keys("shift-home"), 0.1, ""),
     (Keys("backspace"), 0.5, "panel-en"),
     (
@@ -637,6 +637,15 @@ const SAMPLE: &str = "# 今日计划
 机票 1280 + 酒店 460 × 2 =
 ";
 
+/// 中文 README 的配图用：顶图里 AI 助手刚记的那篇。
+const TRIP: &str = "# 周五出差
+- [ ] 订机票
+- [ ] 订酒店
+- [ ] 带合同
+
+机票 1280 + 酒店 460 × 2 =
+";
+
 const OTHERS: &[(&str, &str)] = &[
     (
         "灵感.md",
@@ -654,19 +663,21 @@ const OTHERS: &[(&str, &str)] = &[
     ),
 ];
 
-/// 英文 README 的配图用，前三篇是打开的标签，停在第二篇。
+/// 英文 README 的配图用，前三篇是打开的标签，停在第一篇。
 const ENGLISH: &[(&str, &str)] = &[
-    ("Ideas.md", "# Ideas\nA pomodoro timer in the notch\n"),
     (
-        "Today.md",
-        "# Today
-- [x] Ship XHot Todo
-- [ ] Plan **XHot Notes**
-- [ ] Try the `GPUI` popup
-> Jot it down now, tidy it up later
+        "Friday trip.md",
+        "# Friday trip
+- [ ] Book flight
+- [ ] Book hotel
+- [ ] Bring contract
 
 Flight 1280 + hotel 460 × 2 =
 ",
+    ),
+    (
+        "Today.md",
+        "# Today\n- [x] Ship XHot Todo\n- [ ] Plan **XHot Notes**\n",
     ),
     ("Weekly.md", "# Weekly\n- [x] Editor\n- [ ] Tab bar\n"),
     (
@@ -722,17 +733,20 @@ fn main() {
         for (file, text) in if english { ENGLISH } else { OTHERS } {
             fs::write(folders.notes.join(file), text).expect("写不了示例笔记");
         }
-        let open = if english {
-            ["Ideas.md", "Today.md", "Weekly.md"]
+        let (open, active) = if english {
+            (["Friday trip.md", "Today.md", "Weekly.md"], 0)
+        } else if std::ptr::eq(script, README) {
+            fs::write(folders.notes.join("周五出差.md"), TRIP).expect("写不了示例笔记");
+            (["周五出差.md", "今日计划.md", "周报.md"], 0)
         } else {
-            ["灵感.md", "今日计划.md", "周报.md"]
+            (["灵感.md", "今日计划.md", "周报.md"], 1)
         };
         let mut tabs = serde_json::Map::new();
         tabs.insert(
             folders.notes.to_string_lossy().into_owned(),
             serde_json::json!({
                 "tabs": open,
-                "active": open[1],
+                "active": open[active],
                 "notes": {open[0]: {}, open[1]: {}, open[2]: {}},
             }),
         );
