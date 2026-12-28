@@ -618,6 +618,30 @@ fn choices_with_the_same_word_do_not_move_together(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_copied_prompt_carries_the_whole_skill(cx: &mut TestAppContext) {
+    let (bench, cx) = Bench::new("agent-prompt", cx);
+    bench.open(cx);
+    cx.simulate_keystrokes(&main_key(","));
+    bench.settle(cx);
+    let skill = include_str!("../../skills/xhot-notes/SKILL.md");
+    assert!(!skill.contains("````"), "会提前结束提示词里的代码块");
+    for lang in [Lang::Zh, Lang::En] {
+        bench.change(cx, |settings| settings.lang = Some(lang));
+        bench.shell.update(cx, |shell, cx| {
+            shell.settings_page.scroll.scroll_to_bottom();
+            cx.notify();
+        });
+        bench.settle(cx);
+        click_on("copy-prompt", cx);
+        let copied = cx.read_from_clipboard().and_then(|it| it.text()).unwrap();
+        let texts = crate::i18n::texts(lang);
+        assert!(copied.starts_with(texts.agent_prompt));
+        assert!(copied.contains(skill));
+        assert_eq!(bench.toast(cx).as_deref(), Some(texts.agent_copied));
+    }
+}
+
+#[gpui::test]
 fn changing_the_folder_saves_first_and_moves_nothing(cx: &mut TestAppContext) {
     let (bench, cx) = Bench::new("folder", cx);
     let other = bench.root.join("other");

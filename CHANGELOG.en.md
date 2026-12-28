@@ -2,6 +2,10 @@
 
 [简体中文](./CHANGELOG.md) | English
 
+## Unreleased
+
+- Settings can copy a prompt for AI assistants such as Claude Code and Codex, so they can find, create and edit your notes.
+
 ## 0.1.3 · 2026-12-28
 
 - Opening and closing now look like minimizing to the Dock on a Mac: the panel pours out of the notch and is drawn back in, and the notch gives a small bounce.
