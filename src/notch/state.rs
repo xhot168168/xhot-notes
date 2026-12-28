@@ -240,7 +240,9 @@ impl Notch {
             .is_some_and(|clicks| clicks != mouse.clicks);
         // 系统可能先说按着、过一拍才数到这次点击。两者哪个先到都算在这里按下，
         // 不然那一拍会当成从别处按着过来的，刘海先往回缩一下。
-        let went_down = mouse.pressed && !std::mem::replace(&mut self.pressed, mouse.pressed);
+        // 每次都要记，松开时也记，不然只认得出第一次按下。
+        let was_pressed = std::mem::replace(&mut self.pressed, mouse.pressed);
+        let went_down = mouse.pressed && !was_pressed;
         if clicked || went_down {
             self.holding = on;
         }
@@ -738,6 +740,11 @@ mod tests {
     fn a_click_opens_without_shrinking_first() {
         for id in [REAL, PLAIN] {
             let mut test = Test::new(id, with(|s| s.summon = Summon::Click));
+            // 之前在别处点过，不是启动后的第一次。
+            test.world.mouse.pressed = true;
+            test.tap();
+            test.world.mouse.pressed = false;
+            test.run(0.1);
             test.at(id, 0., 10.).run(1.);
             // 系统先说按着，过一拍才数到这次点击。
             test.world.mouse.pressed = true;
