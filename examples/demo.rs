@@ -7,12 +7,13 @@
 //! `save-shelf`、`save-undo` 是存好后冒出的「已保存」，`memory`、`rest` 和
 //! `typing` 用来量内存，`readme` 和 `readme-en` 是 README 配图用的中英文深色画面。
 //!
-//! 到了值得看的时刻打印「看 名字」，配合截图脚本用。数据放在临时目录。
+//! 到了值得看的时刻打印「看 名字」，配合截图脚本用；环境变量 `XHOT_NOTES_SHOTS` 设成一个目录，就把那一刻的
+//! 窗口存成「名字.png」。数据放在临时目录。
 //! 默认不真的拿走键盘；加上 `keyboard` 才拿，自动构建的机器上总是拿。
 
 use std::cell::RefCell;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -323,7 +324,13 @@ const README: Script = &[
     (Set(dark), 0., ""),
     (Set(readme), 0., ""),
     (Move(0., 500.), 0.3, ""),
-    (Toggle, 1.2, "panel"),
+    (Toggle, 1.2, ""),
+    // 先删掉算式再打一遍，顶图用这三张演示打字和勾选。
+    (Press(400., 291.), 0.2, ""),
+    (Keys("shift-home"), 0.1, ""),
+    (Keys("backspace"), 0.5, "panel"),
+    (Write("机票 1280 + 酒店 460 × 2 =", 0.03), 0.5, "typed"),
+    (Press(32., 167.), 0.8, "ticked"),
     (CarryIn, 0.3, ""),
     (LetFilesGo, 1., "shelf"),
     (Go(Page::AllNotes), 1., "all-notes"),
@@ -334,7 +341,17 @@ const README_EN: Script = &[
     (Set(dark), 0., ""),
     (Set(|s| s.accent = Accent::Teal), 0., ""),
     (Move(0., 500.), 0.3, ""),
-    (Toggle, 1.2, "panel-en"),
+    (Toggle, 1.2, ""),
+    // 先删掉算式再打一遍，顶图用这三张演示打字和勾选。
+    (Press(400., 291.), 0.2, ""),
+    (Keys("shift-home"), 0.1, ""),
+    (Keys("backspace"), 0.5, "panel-en"),
+    (
+        Write("Flight 1280 + hotel 460 × 2 =", 0.03),
+        0.5,
+        "typed-en",
+    ),
+    (Press(32., 167.), 0.8, "ticked-en"),
     (CarryIn, 0.3, ""),
     (LetFilesGo, 1., "shelf-en"),
     (Go(Page::AllNotes), 1., "all-notes-en"),
@@ -449,6 +466,20 @@ fn shell(cx: &mut AsyncApp) -> WindowHandle<Shell> {
 
 fn with(cx: &mut AsyncApp, act: impl FnOnce(&mut Shell, &mut Window, &mut Context<Shell>)) {
     let _ = shell(cx).update(cx, act);
+}
+
+fn save(window: &Window, path: &Path) {
+    let picture = platform::Eyes::default().picture(window);
+    let Picture { width, mut pixels } = picture.expect("拍不到窗口");
+    // 拍到的是蓝绿红，图片要红绿蓝。
+    let (dots, _) = pixels.as_chunks_mut::<4>();
+    dots.iter_mut().for_each(|it| it.swap(0, 2));
+    let height = pixels.len() / 4 / width;
+    let file = fs::File::create(path).expect("存不了截图");
+    let mut image = png::Encoder::new(file, width as u32, height as u32);
+    image.set_color(png::ColorType::Rgba);
+    let mut image = image.write_header().expect("存不了截图");
+    image.write_image_data(&pixels).expect("存不了截图");
 }
 
 fn send(event: PlatformInput, cx: &mut AsyncApp) {
@@ -752,6 +783,10 @@ fn main() {
                 cx.background_executor().timer(pause).await;
                 if !name.is_empty() {
                     println!("看 {name}");
+                    if let Some(folder) = std::env::var_os("XHOT_NOTES_SHOTS") {
+                        let path = PathBuf::from(folder).join(format!("{name}.png"));
+                        with(cx, |_, window, _| save(window, &path));
+                    }
                     // 等截图脚本拍完再往下演。
                     cx.background_executor().timer(SHOT).await;
                 }
