@@ -37,11 +37,8 @@ const PADDING_TOP: f32 = 16.;
 const PADDING_BOTTOM: f32 = 20.;
 /// 勾选待办时删除线划过去要多久。
 const STRIKE: Duration = Duration::from_millis(260);
-/// 光标亮灭各多久。
+/// 光标亮灭各多久。闪着时显卡驱动一直占着约 190 MB 内存，所以不用键盘时要停。
 const BLINK: Duration = Duration::from_millis(530);
-/// 停手后亮灭多少次，约 10 秒，之后常亮：一直重画的话，显卡驱动会一直占着约 190 MB 内存。
-/// 要是偶数，停在亮着的时候。
-const BLINKS: usize = 18;
 
 /// 格式栏、快捷键和 `/` 菜单共用的命令。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -321,12 +318,15 @@ impl Editor {
         let typing = self.focus.is_focused(window) && window.is_window_active();
         self._blinking = typing.then(|| {
             cx.spawn(async move |this, cx| {
-                for n in 1..=BLINKS {
+                loop {
                     cx.background_executor().timer(BLINK).await;
-                    let _ = this.update(cx, |this, cx| {
-                        this.dark = n % 2 == 1;
+                    let blinked = this.update(cx, |this, cx| {
+                        this.dark = !this.dark;
                         cx.notify();
                     });
+                    if blinked.is_err() {
+                        break;
+                    }
                 }
             })
         });

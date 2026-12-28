@@ -95,10 +95,27 @@ fn bind_keys(cx: &mut App) {
 /// 「无界面」只在 macOS 上是这个意思，照样能开窗口；Windows 上是真的开不了窗口，不能用。
 /// 那边靠窗口样式不上任务栏。
 pub fn application() -> Application {
+    #[cfg(target_os = "macos")]
+    register_with_input_methods();
     let app = gpui_platform::application();
     #[cfg(target_os = "macos")]
     let app = app.with_windowing(gpui::WindowingRequest::Headless);
     app
+}
+
+/// 先建好系统的程序对象，再让 GPUI 读键盘布局。
+///
+/// GPUI 是反过来的，系统会因此认为这个程序不用输入法，要等它换到前台才改正。
+/// 刘海窗口从不把程序换到前台，就一直切不到中文，只能打出字母。
+#[cfg(target_os = "macos")]
+fn register_with_input_methods() {
+    use objc2::runtime::{AnyClass, AnyObject};
+
+    // 必须是 GPUI 自己的子类：程序对象只建一次，它之后要往里面存东西。
+    if let Some(class) = AnyClass::get(c"GPUIApplication") {
+        // SAFETY: 这是 NSApplication 的子类，程序刚启动，在主线程。
+        let _: *mut AnyObject = unsafe { objc2::msg_send![class, sharedApplication] };
+    }
 }
 
 /// 打开刘海窗口。

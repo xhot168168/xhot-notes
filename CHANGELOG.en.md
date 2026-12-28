@@ -2,11 +2,13 @@
 
 [简体中文](./CHANGELOG.md) | English
 
-## 0.1.3 · Unreleased
+## 0.1.3 · 2026-12-28
 
 - Opening and closing now look like minimizing to the Dock on a Mac: the panel pours out of the notch and is drawn back in, and the notch gives a small bounce.
+- macOS: fixed not being able to switch to a Chinese input method, so only letters could be typed.
+- macOS: fixed the panel covering the input method’s candidate bar.
 - Fixed the panel shrinking for a moment before opening when you click the notch.
-- The caret blinks for about 10 seconds after you stop typing, then stays lit.
+- The caret keeps blinking while you edit.
 - In Settings, the highlight slides to the option you pick, and switches have a slight bounce.
 - Added a link button to the bottom bar, and the inline code icon is now `</>`.
 
