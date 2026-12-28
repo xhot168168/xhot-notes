@@ -1,7 +1,7 @@
 <p align="center"><a href="./README.md">简体中文</a> | English</p>
 
 <p align="center">
-  <img src="./assets/readme/hero-en.svg" width="100%" alt="XHot Notes: notes that live in your screen’s notch. In the animation, an AI assistant is told “Note this down: Friday trip” and replies that it is saved to XHot Notes. The pointer moves to the top of the screen and the notch opens into a notes panel with the new note in the first tab. A sum is typed, a task is ticked off, and a click elsewhere closes the panel.">
+  <img src="./assets/readme/hero-en.svg" width="100%" alt="XHot Notes: notes that live in your screen’s notch. In the animation, an AI assistant is told “Note this down: Friday trip” and replies that it is saved to XHot Notes. The pointer moves to the top of the screen and the notch opens into a notes panel with the new note in the first tab. A sum is typed, a task is ticked off, and the tab is dragged into a chat with a friend, which sends the note as a file. A click elsewhere closes the panel.">
 </p>
 
 <p align="center">
