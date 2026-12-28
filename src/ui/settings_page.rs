@@ -3,8 +3,8 @@
 use std::path::Path;
 
 use gpui::{
-    AnyElement, Context, Div, FontWeight, Hsla, KeystrokeEvent, ScrollHandle, SharedString,
-    Subscription, Svg, Window, div, prelude::*, px, svg,
+    AnyElement, ClipboardItem, Context, Div, FontWeight, Hsla, KeystrokeEvent, ScrollHandle,
+    SharedString, Stateful, Subscription, Svg, Window, div, prelude::*, px, svg,
 };
 use xhot_ui::widgets::{
     blank_segment, hint, hover_fill, icon_button, pressable, pressable_on, segment, segments,
@@ -19,6 +19,9 @@ use crate::notch::hotkey;
 use crate::settings::{PanelSize, Settings, Summon};
 
 const DROP: &str = "M11.6 2.2C16.2 1.6 20.6 4.3 21.5 8.8 22.4 13.3 21 18 17.2 20.4 13.6 22.6 8.4 22.3 5.2 19.4 2.2 16.7 1.4 12 3 8.2 4.6 4.6 7.8 2.7 11.6 2.2Z";
+
+/// 教 AI 助手怎么读写笔记。随应用打包，复制时不用联网，也不依赖安装位置。
+const SKILL: &str = include_str!("../../skills/xhot-notes/SKILL.md");
 
 /// 正在录快捷键。录的时候按键都归这里，原来的快捷键先停用，否则按它会收起面板。
 struct Recording {
@@ -176,6 +179,7 @@ impl Shell {
             )
             .child(self.line())
             .child(self.render_folder(cx))
+            .child(self.render_agent(cx))
             .child(self.line())
             .child(self.render_autostart(cx))
             .child(
@@ -361,20 +365,41 @@ impl Shell {
         )
     }
 
+    fn button(&self, id: &'static str, name: &'static str) -> Stateful<Div> {
+        let theme = &self.theme;
+        pressable_on(id, 7., theme.text.opacity(0.1), theme.text)
+            .h(px(28.))
+            .px(px(12.))
+            .flex_none()
+            .flex()
+            .items_center()
+            .bg(hover_fill(theme))
+            .text_size(px(13.))
+            .child(name)
+    }
+
+    fn render_agent(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let texts = self.texts();
+        let copy = self
+            .button("copy-prompt", texts.agent_copy)
+            .debug_selector(|| "copy-prompt".into())
+            .on_click(cx.listener(|this, _, _, cx| {
+                let texts = this.texts();
+                // 四个反引号：Skill 里以后有代码块也不会提前结束。
+                let prompt = format!("{}\n\n````markdown\n{SKILL}````\n", texts.agent_prompt);
+                cx.write_to_clipboard(ClipboardItem::new_string(prompt));
+                this.say(texts.agent_copied.into(), false, cx);
+            }));
+        self.row(
+            texts.agent,
+            Some((texts.agent_more, self.theme.secondary)),
+            copy,
+        )
+    }
+
     fn render_folder(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let theme = &self.theme;
         let texts = self.texts();
-        let button = |id: &'static str, name: &'static str| {
-            pressable_on(id, 7., theme.text.opacity(0.1), theme.text)
-                .h(px(28.))
-                .px(px(12.))
-                .flex_none()
-                .flex()
-                .items_center()
-                .bg(hover_fill(theme))
-                .text_size(px(13.))
-                .child(name)
-        };
         let custom = self.settings().notes_dir.is_some();
         let path = home_as_tilde(self.notes_dir());
         div()
@@ -410,18 +435,19 @@ impl Shell {
                     .flex_wrap()
                     .justify_end()
                     .gap(px(8.))
-                    .child(button("open-folder", texts.folder_open).on_click(
+                    .child(self.button("open-folder", texts.folder_open).on_click(
                         cx.listener(|this, _, window, cx| this.show_notes_dir(window, cx)),
                     ))
-                    .child(button("change-folder", texts.folder_change).on_click(
+                    .child(self.button("change-folder", texts.folder_change).on_click(
                         cx.listener(|this, _, window, cx| this.pick_notes_dir(window, cx)),
                     ))
                     .when(custom, |it| {
-                        it.child(button("default-folder", texts.folder_default).on_click(
-                            cx.listener(|this, _, window, cx| {
-                                this.change_notes_dir(None, window, cx);
-                            }),
-                        ))
+                        it.child(
+                            self.button("default-folder", texts.folder_default)
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.change_notes_dir(None, window, cx);
+                                })),
+                        )
                     }),
             )
     }

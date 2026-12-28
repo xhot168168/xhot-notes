@@ -81,6 +81,12 @@ pub struct Texts {
     /// 启动时设置里的目录用不了，先用了默认的。
     pub folder_fallback: fn(&str) -> String,
     pub save_first: &'static str,
+    pub agent: &'static str,
+    pub agent_more: &'static str,
+    pub agent_copy: &'static str,
+    pub agent_copied: &'static str,
+    /// 复制给 AI 助手的话，后面接 Skill 全文。
+    pub agent_prompt: &'static str,
     pub autostart: &'static str,
     pub autostart_unavailable: &'static str,
     pub autostart_blocked: &'static str,
@@ -181,6 +187,16 @@ const ZH: Texts = Texts {
     folder_unusable: |reason| format!("这个文件夹用不了：{reason}"),
     folder_fallback: |path| format!("读不到「{path}」，先用默认文件夹"),
     save_first: "当前笔记还没存上，先不换文件夹",
+    agent: "AI 助手",
+    agent_more: "发给 Claude Code、Codex 等，让它们读写笔记。读到的内容会交给你用的 AI 服务",
+    agent_copy: "复制提示词",
+    agent_copied: "已复制，粘贴给 AI 助手就行",
+    agent_prompt: "\
+请帮我安装 XHot Notes（刘海笔记）的 Skill，以后你就能读写我的笔记：
+
+1. 把下面代码块里的全文原样存成 `xhot-notes/SKILL.md`，放进你的全局技能目录。Claude Code 是 `~/.claude/skills/`，Codex、Cursor 和其他助手一般是 `~/.agents/skills/`。目录不存在就新建，已有旧版就替换。
+2. 按里面的方法找到笔记文件夹，只列出文件名，确认能读到。不要新建或修改笔记。
+3. 告诉我 Skill 存在哪里、找到了几篇笔记。",
     autostart: "开机启动",
     autostart_unavailable: "安装后才能用",
     autostart_blocked: "要在系统设置的「登录项」里允许",
@@ -280,6 +296,16 @@ const EN: Texts = Texts {
     folder_unusable: |reason| format!("Can’t use that folder: {reason}"),
     folder_fallback: |path| format!("Can’t read “{path}”. Using the default folder for now"),
     save_first: "This note isn’t saved yet, so the folder was not changed",
+    agent: "AI assistants",
+    agent_more: "Lets Claude Code, Codex and others use your notes. What they read goes to your AI provider",
+    agent_copy: "Copy prompt",
+    agent_copied: "Copied. Paste it to your AI assistant",
+    agent_prompt: "\
+Please install the XHot Notes skill so you can read and write my notes:
+
+1. Save the full text in the code block below, unchanged, as `xhot-notes/SKILL.md` in your global skills folder. That is `~/.claude/skills/` for Claude Code, and usually `~/.agents/skills/` for Codex, Cursor and others. Create the folder if it is missing, and replace any older version.
+2. Follow it to find my notes folder and list the file names only, to check that you can read it. Do not create or change any notes.
+3. Tell me where you saved the skill and how many notes you found.",
     autostart: "Start at login",
     autostart_unavailable: "Available once installed",
     autostart_blocked: "Allow it in System Settings › Login Items",
